@@ -1,5 +1,365 @@
 # 김민우 (202230305) - React2
 
+## [2026-11-18] 12주차: Server and Client Components (마무리) & Fetching Data
+
+### 0. 오늘 한 일
+
+- `acme-carousel`을 설치(`pnpm add acme-carousel`)하고 지난주에 이어 실습을 마무리함. (`gallery.tsx` 오류 해결, autoplay 적용, `Slide` import 문제 정리, `carousel` 라우팅 페이지 완성)
+- 3-6 외부(서드 파티) component 중 **라이브러리 작성자를 위한 조언**을 학습함.
+- 3-7 **환경 변수 노출 예방**(`NEXT_PUBLIC_`, `server-only`, `client-only`)을 학습함.
+- Fetching Data 장을 시작하여 서버 컴포넌트/클라이언트 컴포넌트에서 데이터를 가져오는 방법을 학습하고, `use` Hook과 `Suspense`를 이용한 **스트리밍 실습**(`blog` 페이지)을 진행함.
+
+---
+
+### 1. 외부(서드 파티) component 실습 마무리
+
+#### 1-1. `acme-carousel` 설치와 `gallery.tsx` 오류 해결
+
+- `acme-carousel` 모듈을 설치하지 않은 상태에서 `gallery.tsx`를 작성하면 4번째 줄(`import { Carousel } from 'acme-carousel'`)에서 모듈을 찾지 못하는 오류가 발생함.
+- 오늘 `carousel` 페이지를 만들 때 **pnpm으로 모듈을 설치**함. (`package.json`의 `dependencies`에 `acme-carousel`이 추가됨)
+
+```bash
+pnpm add acme-carousel
+```
+
+- 설치 후에는 4번째 줄의 모듈 오류가 사라지고, 14번째 줄 `<Carousel />`에는 필수 prop `items`가 없다는 타입 오류만 남음.
+- `items`를 만들어서 `<Carousel items={items} />`로 전달하면 `gallery.tsx`의 오류가 모두 해결됨. (최종 코드는 1-3 참고)
+
+#### 1-2. `carousel` 라우팅 페이지
+
+- 지난주 문서의 예제처럼 `./carousel`(`'use client'`로 `Carousel`을 re-export한 파일)을 import하면, 이번 프로젝트에는 그 파일이 없어서 모듈을 찾지 못함.
+- 이번 실습에서는 `'use client'`를 선언한 `Gallery`(`src/components/gallery.tsx`)가 이미 `acme-carousel`을 감싸고 있으므로, **래퍼를 따로 만들지 않고 `Gallery`를 그대로 사용**함.
+- `page.tsx`는 `'use client'`가 없는 server component이고, 그 안에서 client component인 `Gallery`를 불러 쓰는 구조임.
+
+```tsx
+// src/app/carousel/page.tsx (Server Component)
+import Gallery from '@/components/gallery';
+
+export default function Page() {
+  return (
+    <div>
+      <p>View pictures</p>
+      {/* Gallery is a Client Component, so it can be used directly here */}
+      <Gallery />
+    </div>
+  );
+}
+```
+
+#### 1-3. Autoplay Carousel 적용 (`Slide` 문제 정리)
+
+- 수업에서는 좌우 버튼을 누르지 않아도 슬라이드가 자동으로 동작하도록 `Slide` 컴포넌트를 추가해 보았음.
+- `Slide`는 named export가 아니라 default export이므로 `{ Carousel, Slide }`로 import하면 오류가 발생함. (지난주 6-5 참고)
+- 직접 확인해 보니 `acme-carousel`의 **default export는 `Carousel` 자체**(`export default Carousel`)였음.
+  - 즉 `import Slide from 'acme-carousel'`은 `Carousel`에 다른 이름을 붙인 것과 같아서 따로 import할 필요가 없음.
+  - `{ Carousel, Slide }`와 `import Slide from ...`를 함께 쓰면 `Slide`가 **중복 선언**되어 오류가 발생함.
+- 자동 전환은 `Carousel`의 **`autoplay` prop**으로 설정함. (`CarouselProps`의 `autoplay?: AutoplayConfig`)
+
+| 옵션 | 의미 |
+| --- | --- |
+| `enabled` | autoplay 사용 여부 |
+| `interval` | 자동 전환 간격(밀리초) |
+| `pauseOnHover` | 마우스를 올리면 일시 정지 |
+| `pauseOnFocus` | 포커스가 있으면 일시 정지 |
+
+- 처음에는 `delay: 200`으로 작성했으나, `AutoplayConfig`에는 `delay`가 없고 **`interval`** 이 맞는 옵션 이름이었음.
+- 이미지는 `https://picsum.photos/`에서 직접 가져온 주소로 교체하고, 크기는 `1200/1800`으로 키움. (원본 해상도가 작으면 크게 표시할 때 흐려짐)
+- 지난주 6-3에서 복사한 `components/styles.css`는 `gallery.tsx`에서 `import './styles.css'`로 계속 사용함.
+
+```tsx
+// src/components/gallery.tsx (최종)
+'use client';
+
+import './styles.css';
+import { Carousel } from 'acme-carousel';
+
+export default function Gallery() {
+  // 예제용 이미지 목록 (public/images에 파일을 두거나 외부 URL 사용)
+  const items = [
+    { id: '1', src: 'https://picsum.photos/id/237/1200/1800', alt: 'Landscape 1' },
+    { id: '2', src: 'https://picsum.photos/seed/picsum/1200/1800', alt: 'Landscape 2' },
+    { id: '3', src: 'https://picsum.photos/1200/1800?grayscale', alt: 'Landscape 3' },
+  ];
+
+  return <Carousel items={items} autoplay={{ enabled: true, interval: 3000, pauseOnHover: true }} />;
+}
+```
+
+---
+
+### 2. 3-6 외부(서드 파티) component: 라이브러리 작성자를 위한 조언
+
+- component 라이브러리를 빌드하는 경우, **client 전용 기능에 의존하는 진입점에 `"use client"` 지시문을 추가**함.
+- 이렇게 하면 사용자가 **래퍼를 만들 필요 없이** component를 server component로 가져올 수 있음.
+  - 지난주 `acme-carousel`은 `"use client"`가 없어서 `Gallery` 같은 래퍼가 필요했음.
+- 일부 번들러는 `"use client"` 지시어를 **제거**할 수 있음.
+  - `React Wrap Balancer`와 `Vercel Analytics` 저장소에서 `"use client"` 지시어가 포함되도록 **esbuild를 구성하는 방법**의 예를 확인할 수 있음.
+
+---
+
+### 3. 3-7 환경 변수 노출 예방
+
+#### 3-1. 문제 상황
+
+- JavaScript 모듈은 server component와 client component 모듈 **사이에서 공유**될 수 있음.
+- 따라서 **실수로 server 전용 코드를 client로 가져올 수도** 있음.
+- 예를 들어 다음 함수에는 client에 노출되면 안 되는 `API_KEY`가 포함되어 있음.
+
+```ts
+// lib/data.ts
+export async function getData() {
+  const res = await fetch('https://external-service.com/data', {
+    headers: {
+      authorization: process.env.API_KEY,
+    },
+  })
+
+  return res.json()
+}
+```
+
+#### 3-2. Next.js의 동작
+
+| 구분 | 동작 |
+| --- | --- |
+| `NEXT_PUBLIC_` 접두사가 붙은 환경 변수 | client 번들에 **포함됨** |
+| 접두사가 붙지 않은 환경 변수 | Next.js에서 **빈 문자열로 대체됨** |
+
+- 결과적으로 client에서 `getData()`를 가져와서 **실행할 수는 있지만 예상대로 작동하지 않음**. (`API_KEY`가 빈 문자열이 되므로 인증에 실패함)
+- 오류 없이 실행되기 때문에 오히려 원인을 찾기 어려울 수 있음.
+
+#### 3-3. `server-only` / `client-only` 패키지
+
+- client component에서 실수로 사용되는 것을 막으려면 **`server-only` 패키지**를 사용할 수 있음.
+- 반대로 **`client-only` 패키지**는 client 전용 로직이 포함된 모듈을 표시하는 데 사용할 수 있음. (예: `window` 객체에 접근하는 코드)
+
+```bash
+npm install server-only
+```
+
+- Next.js에서 `server-only` 또는 `client-only`를 설치하는 것은 **선택 사항**임.
+  - 그러나 lint 규칙에서 불필요한 종속성을 표시하는 경우, 문제를 방지하기 위해 해당 종속성을 설치할 수 있음.
+- Next.js는 `server-only`와 `client-only` 모듈의 import를 **내부적으로 처리**하여, 모듈이 잘못된 환경에서 사용될 경우 더 명확한 오류 메시지를 제공함.
+  - 패키지 매니저(npm 등)에서 제공하는 해당 패키지의 내용 자체는 Next.js에서 사용되지 않음.
+- 또한 Next.js는 `noUncheckedSideEffectImports` 옵션이 활성화된 TypeScript 환경을 위해, `server-only`와 `client-only`에 대한 **자체 타입 선언**을 제공함.
+
+---
+
+### 4. Fetching Data (데이터 가져오기)
+
+#### 4-1. 개요
+
+- 서버 및 클라이언트 컴포넌트에서 데이터를 fetch하는 방법과, 데이터에 따라 달라지는 컴포넌트를 **스트리밍**하는 방법을 학습함.
+
+#### 4-2. 서버 컴포넌트에서 fetch하기
+
+- 서버 컴포넌트에서 데이터를 fetch하는 방법은 두 가지임.
+  1. fetch API
+  2. ORM 또는 데이터베이스
+
+**[1. fetch API 사용]**
+
+- fetch API를 사용하여 컴포넌트를 **비동기식 함수(`async`)** 로 변환하고, 다음 fetch의 호출을 `await`로 기다림.
+
+```tsx
+// app/blog/page.tsx (문서 예시)
+export default async function Page() {
+  const data = await fetch('https://api.vercel.app/blog')
+  const posts = await data.json()
+  return (
+    <ul>
+      {posts.map((post) => (
+        <li key={post.id}>{post.title}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+**알아두면 좋은 정보**
+
+- fetch 응답은 기본적으로 **캐싱되지 않음**.
+- 그러나 Next.js는 라우팅 페이지를 **미리 렌더링**하고, 성능 향상을 위해 **출력은 캐싱**됨.
+- **동적 렌더링**을 사용하려면 `{ cache: 'no-store' }` 옵션을 사용함.
+- 개발 중에는 가시성과 디버깅을 개선하기 위해 fetch 호출을 기록할 수 있음. (logging API 참고)
+- 뒤에서 자세히 학습하겠지만, Next.js 15.1 이후부터는 서버 컴포넌트에서 `await` 없이 fetch를 사용하게 되었다고 함.
+
+**[2. ORM 또는 데이터베이스를 사용]**
+
+- 서버 컴포넌트는 서버에서 렌더링되기 때문에, ORM이나 데이터베이스 클라이언트를 사용해서 **안전하게 데이터베이스 쿼리를 실행**할 수 있음.
+- 마찬가지로 컴포넌트를 비동기 함수로 변환하고 호출을 `await`하면 됨.
+
+```tsx
+// app/blog/page.tsx (문서 예시)
+import { db, posts } from '@/lib/db'
+
+export default async function Page() {
+  const allPosts = await db.select().from(posts)
+  return (
+    <ul>
+      {allPosts.map((post) => (
+        <li key={post.id}>{post.title}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+> ORM(Object-Relational Mapping): 객체 지향 프로그래밍 언어와 관계형 데이터베이스 간의 데이터를 자동으로 변환해 주는 기술임.
+
+#### 4-3. 클라이언트 컴포넌트에서 fetch하기
+
+- 클라이언트 컴포넌트에서 데이터를 fetch하는 방법도 두 가지임.
+  1. React의 `use` Hook
+  2. SWR 또는 React 쿼리와 같은 통신 라이브러리
+
+**[1. `use` Hook을 사용한 스트리밍 데이터]**
+
+- React의 `use` Hook을 사용하여 서버에서 클라이언트로 데이터를 **스트리밍**함.
+- **서버 컴포넌트에서 데이터를 먼저 fetch하고, 그 결과(promise)를 클라이언트 컴포넌트에 prop으로 전달**함.
+
+| 구분 | `async` / `await fetch()` |
+| --- | --- |
+| 서버 컴포넌트 | `async`가 가능하므로 `await fetch()` 사용 가능 |
+| 클라이언트 컴포넌트 | `async`가 불가능하므로 **직접 fetch가 불가능**함. (렌더링 중 fetch 금지) |
+
+- 이런 이유 때문에 **서버에서 fetch한 결과를 prop으로 넘기고, 클라이언트에서는 `use(promise)`를 써서 데이터를 가져옴.**
+
+#### 4-4. 실습: `use` Hook을 사용한 스트리밍 (`blog` 페이지)
+
+**[실습1] blog 라우팅 페이지 (server component)**
+
+- 문서 예시의 `getPosts()` 자리에 fetch 함수를 사용하고, 주석(`Don't await the data fetching function`)처럼 **`await`를 쓰지 않음**.
+  - `await`를 쓰지 않으므로 `posts`에는 데이터가 아니라 **Promise**가 담김.
+- 우리 프로젝트에서는 fetch를 `src/lib/getPosts.tsx`로 분리하여 사용함. (함수에 `async`/`await`를 쓰지 않고 Promise를 그대로 반환)
+
+```tsx
+// src/lib/getPosts.tsx
+export default function getPosts(url: string) {
+  const res = fetch(url);
+  const json = res.then((r) => r.json());
+
+  return json;
+}
+```
+
+```tsx
+// src/app/blog/page.tsx (Server Component)
+import Posts from '@/components/posts';
+import { Suspense } from 'react';
+import getPosts from '@/lib/getPosts';
+
+export default function Page() {
+  // Don't await the data fetching function
+  const posts = getPosts('https://jsonplaceholder.typicode.com/posts');
+
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <Posts posts={posts} />
+    </Suspense>
+  );
+}
+```
+
+**[실습2] Posts 컴포넌트 (client component)**
+
+- 클라이언트 컴포넌트(`posts.tsx`)는 문서에 있는 것을 그대로 사용해도 됨.
+- 다만 `src/`를 사용하는 경우 **라우팅 페이지를 제외한 일반 컴포넌트는 `src/components/` 아래에 모아 놓는 것**이 좋음.
+  - 필요에 따라 `src/components/ui`처럼 서브 디렉토리를 만들어 관리함. (슬라이드는 `@/ui/posts`지만 우리는 `@/components/posts`를 사용함)
+
+```tsx
+// src/components/posts.tsx (Client Component)
+'use client';
+
+import { use } from 'react';
+
+export default function Posts({ posts }: { posts: Promise<{ id: string; title: string }[]> }) {
+  const allPosts = use(posts);
+
+  return (
+    <ul>
+      {allPosts.map((post) => (
+        <li key={post.id}>{post.title}</li>
+      ))}
+    </ul>
+  );
+}
+```
+
+**[실습3] layout에 Blog 메뉴(Navigator) 추가**
+
+- 테스트를 위해 `RootLayout`의 `<nav>`에 `/blog` 링크를 추가함.
+
+```tsx
+// src/app/layout.tsx (nav 일부)
+<Link href="/carousel">Carousel</Link>&nbsp;|&nbsp;
+<Link href="/blog">Blog</Link>
+```
+
+#### 4-5. 코드 설명
+
+- 위의 예(`/blog/page.tsx`)에서 `<Posts>` 컴포넌트는 **`<Suspense>` 안에 싸여 있음**.
+  - 즉, promise가 해결되는 동안 **fallback(`Loading...`)이 표시됨.**
+- `posts.tsx`의 코드 설명
+  - line 3: `use`를 import함.
+  - line 10: Promise로부터 받은 객체를 사용하기 위해 `use(posts)`를 사용함.
+  - `posts`의 타입은 `Promise<{ id: string; title: string }[]>`로, 데이터 배열이 아니라 **Promise**를 받는다는 점에 주의함.
+
+**동작 순서**
+
+1. 서버 컴포넌트(`Page`)가 `getPosts()`를 호출함. (`await` 없이 Promise만 만들어 둠)
+2. `Page`가 Promise를 `Posts`(client component)에 prop으로 전달함.
+3. Promise가 해결되기 전에는 `<Suspense>`의 `fallback`(`Loading...`)이 먼저 표시됨.
+4. 클라이언트의 `Posts`가 `use(posts)`로 Promise를 읽음.
+5. Promise가 해결되면 `Loading...` 대신 게시글 제목 목록(`<ul>`)이 렌더링됨.
+
+---
+
+### 5. 오늘 겪은 문제와 해결
+
+| 문제 | 원인 | 해결 |
+| --- | --- | --- |
+| `carousel` 페이지에서 `./carousel` 모듈을 찾지 못함 | 문서 예제의 래퍼 파일(`carousel.tsx`)을 만들지 않았음 | 이미 있는 `Gallery`를 import해서 `<Gallery />`로 렌더링 |
+| `gallery.tsx`에서 `Slide`가 중복 선언됨 | `{ Carousel, Slide }`와 `import Slide`를 함께 사용함 | `Slide`는 `Carousel`의 default export와 같은 것이라 import를 제거함 |
+| `autoplay`의 `delay` 옵션이 동작하지 않음 | 타입 정의(`AutoplayConfig`)에 `delay`가 없음 | `interval`(ms)로 수정함 |
+| `/blog`가 두 군데에서 정의되어 경로 충돌 | `(marketing)/blog`와 `app/blog`가 같은 `/blog`로 해석됨. (`(marketing)`은 라우트 그룹이라 URL에 포함되지 않음) | 이전 실습 폴더를 `(marketing)/blog1`로 이름 변경 (`/blog1`) |
+| `blog` 페이지에서 `posts.map`이 함수가 아니라는 오류 | fetch URL을 `.../post`로 잘못 작성하여 데이터 배열을 받지 못함 | `.../posts`로 수정함 |
+
+---
+
+### 6. 오늘 최종 폴더 구조
+
+```text
+src/
+├─ app/                        # 라우팅 페이지만 관리
+│  ├─ layout.tsx               # root layout (Carousel, Blog 메뉴 추가)
+│  ├─ globals.css              # data-theme 기반 light/dark 스타일
+│  ├─ [id]/page.tsx            # slug page (server component)
+│  ├─ counter/page.tsx         # counter page (server component)
+│  ├─ interleaved/page.tsx     # interleaving 예제 (server component)
+│  ├─ carousel/page.tsx        # carousel 예제 (server component, Gallery 사용)
+│  ├─ blog/page.tsx            # Suspense + use Hook 스트리밍 예제 (server component)
+│  └─ (marketing)/
+│     └─ blog1/page.tsx        # 이전 blog 실습 (/blog와 충돌하여 blog1로 이름 변경)
+├─ components/
+│  ├─ Counter.tsx              # client component
+│  ├─ ClientLayout.tsx         # client component (children slot)
+│  ├─ ServerContent.tsx        # server component (fetch)
+│  ├─ ThemeProvider.tsx        # client component (Context 생성 + Provider)
+│  ├─ ThemeStatus.tsx          # client component (useContext + toggle 버튼)
+│  ├─ gallery.tsx              # client component (acme-carousel 래핑, autoplay)
+│  ├─ styles.css               # acme-carousel 스타일 복사본
+│  └─ posts.tsx                # client component (use Hook으로 Promise 읽기)
+├─ ui/
+│  └─ LikeButton.tsx           # client component
+└─ lib/
+   ├─ data.tsx                 # 더미 데이터(posts)
+   └─ getPosts.tsx             # fetch 후 Promise 반환 (await 없음)
+```
+
+---
+
+
 ## [2026-11-11] 11주차: Server and Client Components (이어서)
 
 ### 0. 오늘 한 일
