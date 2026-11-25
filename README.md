@@ -46,7 +46,7 @@
 ```tsx
 function getPosts() {
   return fetch('https://jsonplaceholder.typicode.com/posts').then((res) =>
-    res.json()
+          res.json()
   )
 }
 ```
@@ -145,7 +145,7 @@ import { Suspense } from 'react';
 
 function getPosts() {
   return fetch('https://jsonplaceholder.typicode.com/posts').then((res) =>
-    res.json()
+          res.json()
   )
 }
 
@@ -155,9 +155,9 @@ export default function Page() {
   const posts = getPosts()
 
   return (
-    <Suspense fallback={<div>Loading...</div>}>
-      <Posts posts={posts} />
-    </Suspense>
+          <Suspense fallback={<div>Loading...</div>}>
+            <Posts posts={posts} />
+          </Suspense>
   )
 }
 ```
@@ -243,9 +243,9 @@ export default function Page() {
   const posts = getPosts('https://jsonplaceholder.typicode.com/posts');
 
   return (
-    <Suspense fallback={<div>Loading...</div>}>
-      <Posts posts={posts} />
-    </Suspense>
+          <Suspense fallback={<div>Loading...</div>}>
+            <Posts posts={posts} />
+          </Suspense>
   );
 }
 ```
@@ -355,19 +355,19 @@ type Photo = {
 
 export default function Blog2Page() {
   const { data, error, isLoading } = useSWR<Photo[]>(
-    'https://jsonplaceholder.typicode.com/photos',
-    fetcher,
+          'https://jsonplaceholder.typicode.com/photos',
+          fetcher,
   );
 
   if (isLoading) return <div>Loading...</div>;
   if (error) return <div>Error: {error.message}</div>;
 
   return (
-    <ul>
-      {data?.map((post: { id: string; title: string }) => (
-        <li key={post.id}>{post.title}</li>
-      ))}
-    </ul>
+          <ul>
+            {data?.map((post: { id: string; title: string }) => (
+                    <li key={post.id}>{post.title}</li>
+            ))}
+          </ul>
   );
 }
 ```
@@ -453,11 +453,11 @@ import Gallery from '@/components/gallery';
 
 export default function Page() {
   return (
-    <div>
-      <p>View pictures</p>
-      {/* Gallery is a Client Component, so it can be used directly here */}
-      <Gallery />
-    </div>
+          <div>
+            <p>View pictures</p>
+            {/* Gallery is a Client Component, so it can be used directly here */}
+            <Gallery />
+          </div>
   );
 }
 ```
@@ -465,7 +465,7 @@ export default function Page() {
 #### 1-3. Autoplay Carousel 적용 (`Slide` 문제 정리)
 
 - 수업에서는 좌우 버튼을 누르지 않아도 슬라이드가 자동으로 동작하도록 `Slide` 컴포넌트를 추가해 보았음.
-- `Slide`는 named export가 아니라 default export이므로 `{ Carousel, Slide }`로 import하면 오류가 발생함. (지난주 6-5 참고)
+- `Slide`는 named export가 아니라 default export이므로 `{ Carousel, Slide }`로 import하면 오류가 발생함. (11주차 6-5 참고)
 - 직접 확인해 보니 `acme-carousel`의 **default export는 `Carousel` 자체**(`export default Carousel`)였음.
   - 즉 `import Slide from 'acme-carousel'`은 `Carousel`에 다른 이름을 붙인 것과 같아서 따로 import할 필요가 없음.
   - `{ Carousel, Slide }`와 `import Slide from ...`를 함께 쓰면 `Slide`가 **중복 선언**되어 오류가 발생함.
@@ -598,7 +598,7 @@ export default async function Page() {
 - 그러나 Next.js는 라우팅 페이지를 **미리 렌더링**하고, 성능 향상을 위해 **출력은 캐싱**됨.
 - **동적 렌더링**을 사용하려면 `{ cache: 'no-store' }` 옵션을 사용함.
 - 개발 중에는 가시성과 디버깅을 개선하기 위해 fetch 호출을 기록할 수 있음. (logging API 참고)
-- 뒤에서 자세히 학습하겠지만, Next.js 15.1 이후부터는 서버 컴포넌트에서 `await` 없이 fetch를 사용하게 되었다고 함.
+- 서버 컴포넌트에서 `await` 없이 fetch의 Promise를 client component에 넘기고, client에서 `use`로 읽는 방식도 있음. (13주차 참고)
 
 **[2. ORM 또는 데이터베이스를 사용]**
 
@@ -1346,8 +1346,6 @@ export default function ThemeProvider({
 - `RootLayout`이 `ThemeProvider`로 body 안쪽을 감싸고, `header`에 `ThemeStatus`(client component)를 추가함. (`layout.tsx`)
 - `globals.css`에 `data-theme` 값에 따른 light/dark 스타일을 작성함.
 
-
-
 **[실습1] ThemeProvider (Context 생성 + Provider)**
 
 ```tsx
@@ -1758,8 +1756,8 @@ import { posts } from '@/lib/data'
 import { notFound } from 'next/navigation'
 
 export default async function PostPage({
-                                         params
-                                       }: {
+  params
+}: {
   params: Promise<{ id: string }>
 }) {
   const { id } = await params;
@@ -1770,13 +1768,13 @@ export default async function PostPage({
   }
 
   return (
-          <div>
-            <main>
-              <h1>{post.title}</h1>
-              {/* ... */}
-              <LikeButton likes={post.likes} />
-            </main>
-          </div>
+    <div>
+      <main>
+        <h1>{post.title}</h1>
+        {/* ... */}
+        <LikeButton likes={post.likes} />
+      </main>
+    </div>
   )
 }
 ```
@@ -1806,9 +1804,9 @@ export default function LikeButton({ likes }: { likes: number }) {
   }
 
   return (
-          <button onClick={handleClick} disabled={isLiking} aria-pressed={false}>
-            👍 {count}
-          </button>
+    <button onClick={handleClick} disabled={isLiking} aria-pressed={false}>
+      👍 {count}
+    </button>
   )
 }
 ```
@@ -1907,7 +1905,6 @@ export default function LikeButton({ likes }: { likes: number }) {
 
 > 3-1 실습(Counter 컴포넌트, counter 페이지, layout 메뉴)은 [2026-10-28] 8주차에서 진행함.
 
-
 ---
 
 ## [2026-10-07] 6주차: Linking and Navigating (이어서) & Server and Client Components
@@ -1942,7 +1939,7 @@ export default async function Page({
 
 - `blog2` 디렉토리를 복사해서 사용하면 빠르게 실습 가능, 테스트 편의를 위해 메뉴에 `Blog3` 추가.
 
-```
+```text
 src/app/(marketing)/
 └─ blog3/
    ├─ page.tsx     // 블로그 목록
@@ -2137,28 +2134,26 @@ ANALYZE=true npm run build   # 또는 yarn / pnpm
 
 ---
 
-### 4. 05. Server and Client Components
+### 4. Server and Client Components (05장)
 
-#### Introduction
+#### 4-1. Introduction
 
 - 기본적으로 `layout`과 `page`는 **server component**.
 - 서버에서 데이터를 가져와 UI 일부를 렌더링하고, 선택적으로 결과를 cache한 후 client로 스트리밍 가능.
 - 상호작용이나 브라우저 API가 필요한 경우 **client component**로 기능을 계층화.
 
-----
-
-
-#### 1. server 및 client component를 언제 사용해야 하나요?
+#### 4-2. server 및 client component를 언제 사용해야 하나요?
 
 | 구분 | 이럴 때 사용 |
 | --- | --- |
 | **client component** | state 및 event handler (`onClick`, `onChange`) / Lifecycle logic (`useEffect`) / 브라우저 전용 API (`localStorage`, `window`, `Navigator.geolocation` 등) / 사용자 정의 Hook |
 | **server component** | 서버의 DB 또는 API에서 data를 가져올 때 / API key, token 등 보안 데이터를 client에 노출하지 않고 사용할 때 / 브라우저로 전송되는 JavaScript 양을 줄이고 싶을 때 / 첫 번째 콘텐츠 페인트(FCP)를 개선하고 콘텐츠를 client에 점진적으로 스트리밍할 때 |
 
+---
 
 ## [2026-09-30] 5주차: Route 방식 비교 & Linking and Navigating
 
-### Route 방식 비교 (React vs Next.js)
+### 1. Route 방식 비교 (React vs Next.js)
 
 - React는 기본적으로 라우팅 기능이 없어 **라우터 라이브러리를 직접 설치**해서 설정해야 함.
 - Next.js는 **라우팅 시스템을 자체적으로 내장**하고 있음.
@@ -2190,7 +2185,7 @@ ANALYZE=true npm run build   # 또는 yarn / pnpm
 
 ---
 
-### 05. Linking and Navigating
+### 2. Linking and Navigating (05장)
 
 #### Introduction
 
@@ -2200,11 +2195,11 @@ ANALYZE=true npm run build   # 또는 yarn / pnpm
 
 ---
 
-### 1. How navigation works (네비게이션 작동 방식)
+### 3. How navigation works (네비게이션 작동 방식)
 
 - 다음 4가지 개념에 익숙해지는 것이 좋음: **Server Rendering / Prefetching / Streaming / Client-side transitions**
 
-#### 1-1. Server Rendering (서버 렌더링)
+#### 3-1. Server Rendering (서버 렌더링)
 
 - Next.js에서 **레이아웃(layout)과 페이지(page)는 기본적으로 React 서버 컴포넌트**임.
 - 초기 네비게이션 및 후속 네비게이션 시, **서버 컴포넌트 페이로드(Server Component Payload)** 는 클라이언트로 전송되기 전에 서버에서 생성됨.
@@ -2226,7 +2221,7 @@ ANALYZE=true npm run build   # 또는 yarn / pnpm
   - 이후 React가 **하이드레이션(hydration)** 과정을 거쳐 상호작용이 가능해짐.
 - 즉, 초기 방문 시에도 HTML을 생성해 내려주기 때문에 **UX가 좋아지고 SEO에도 유리**함.
 
-#### 1-2. Prefetching (프리페칭: 미리 가져오기)
+#### 3-2. Prefetching (프리페칭: 미리 가져오기)
 
 - 사용자가 해당 경로로 이동하기 **전에 백그라운드에서 해당 경로를 로드**하는 프로세스.
 - 링크를 클릭하기 전에 다음 경로 렌더링에 필요한 데이터가 준비되어 있어 경로 간 이동이 즉각적으로 느껴짐.
@@ -2264,7 +2259,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 - 동적 라우팅을 건너뛰거나 부분적으로 프리페칭하여 사용자가 방문하지 않을 수도 있는 경로에 대한 **서버의 불필요한 작업을 방지**함.
 - 다만 네비게이션 전에 서버 응답을 기다리면 앱이 응답하지 않는다는 인상을 줄 수 있으며, 동적 경로의 네비게이션 환경을 개선하려면 **스트리밍**을 사용할 수 있음.
 
-#### 1-3. Streaming (스트리밍)
+#### 3-3. Streaming (스트리밍)
 
 - 서버가 전체 경로가 렌더링될 때까지 기다리지 않고, **동적 경로의 일부가 준비되는 즉시 클라이언트에 전송**할 수 있음.
 - 페이지의 일부가 아직 로드 중이더라도 사용자는 더 빨리 콘텐츠를 볼 수 있음. (공유 레이아웃과 로딩 스켈레톤을 미리 요청 가능)
@@ -2300,7 +2295,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   - 페이지 이동 중 사용자가 다른 네비게이션 동작을 하면 **이전 로딩을 취소(cancel)** 해 줌.
   - 네트워크 요청이나 렌더링이 진행 중이라도 다시 클릭하면 이전 요청은 중단되고 새 요청만 실행됨.
 
-#### 1-4. Client-side transitions (클라이언트 측 전환)
+#### 3-4. Client-side transitions (클라이언트 측 전환)
 
 - 일반적으로 서버 렌더링 페이지로 이동하면 전체 페이지가 로드되어 **state가 삭제되고, 스크롤 위치가 재설정되며, 상호작용이 차단**됨.
 - Next.js는 `<Link>` 컴포넌트를 사용하는 **클라이언트 측 전환**으로 이를 방지함. 페이지를 다시 로딩하는 대신 콘텐츠를 동적으로 업데이트함.
@@ -2308,11 +2303,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   - 현재 페이지를 미리 가져온(prefetching) 로딩 상태 또는 사용 가능한 경우 새 페이지로 바꿈.
 - 서버에서 렌더링된 앱을 클라이언트에서 렌더링된 앱처럼 느껴지게 하며, 프리페칭 및 스트리밍과 함께 사용하면 동적 경로에서도 빠른 전환이 가능함.
 
-#### 1절 실습: 네비게이션 작동 방식
+#### 3절 실습: 네비게이션 작동 방식
 
 - 디렉토리 구조 (디렉토리 이름 `blog`는 다른 것으로 해도 됨)
 
-```
+```text
 app/
   ├── page.tsx        // Root Page
   ├── layout.tsx      // RootLayout
@@ -2328,11 +2323,11 @@ app/
 
 ---
 
-### 2. 전환을 느리게 만드는 요인
+### 4. 전환을 느리게 만드는 요인
 
 - Next.js는 최적화를 통해 네비게이션 속도가 빠르지만, 특정 조건에서는 전환 속도가 여전히 느릴 수 있음.
 
-#### 2-1. 동적 경로 없는 `loading.tsx`
+#### 4-1. 동적 경로 없는 `loading.tsx`
 
 - 동적 경로로 이동할 때 클라이언트는 서버 응답을 기다려야 해서 **앱이 응답하지 않는다는 인상**을 받을 수 있음.
 - **부분 프리페칭을 활성화**하고, 즉시 네비게이션을 트리거하고, 경로가 렌더링되는 동안 로딩 UI를 표시하려면 **동적 경로에 `loading.tsx`를 추가**하는 것이 좋음.
@@ -2361,7 +2356,7 @@ const nextConfig: NextConfig = {
 export default nextConfig;
 ```
 
-#### 2-2. 동적 세그먼트 없는 `generateStaticParams`
+#### 4-2. 동적 세그먼트 없는 `generateStaticParams`
 
 - 동적 세그먼트는 사전 렌더링될 수 있지만, `generateStaticParams`가 누락되어 사전 렌더링되지 않으면 해당 경로는 **요청 시점에 동적 렌더링**으로 대체됨.
 - `generateStaticParams`를 추가하여 **빌드 시점에 경로가 정적으로 생성**되도록 함.
@@ -2390,7 +2385,7 @@ export default async function Page({
 
 - 디렉토리 구조 (더미 데이터는 3장에서 사용했던 것을 사용, 테스트가 편하게 blog2 메뉴를 만듦)
 
-```
+```text
 src/app/(marketing)/
   └── blog2/
       ├── page.tsx    // 블로그 목록
@@ -2496,15 +2491,12 @@ export default async function PostPage({
   - Next.js 빌드 프로세스가 이 배열을 순회하며 → 각 slug에 대해 `page.tsx` 실행 → 정적 HTML 생성.
   - `map` 함수는 **HTML을 작성해야 할 리스트를 Next.js에게 전달**하는 역할을 함.
 
-
-
 ---
-
-
 
 ## [2026-09-23] 4주차: 동적 라우팅 심화 & 페이지 연결
 
 ### 1. Link Component (API Reference 복습)
+
 - `<Link>`는 HTML `<a>` 요소를 확장하여 프리페칭(prefetching)과 라우트 간 클라이언트 사이드 내비게이션 기능을 제공하는 React 컴포넌트임. Next.js에서 라우트 간 이동을 위해 주로 사용됨.
 - 주요 prop
 
@@ -2521,10 +2513,12 @@ export default async function PostPage({
 - `className`이나 `target="_blank"`와 같은 `<a>` 태그 속성을 `<Link>`에 props로 추가하면, 내부의 `<a>` 요소로 그대로 전달됨.
 
 ### 2. Creating a layout (복습)
+
 - subpage의 layout은 없어도 되지만, **RootLayout 컴포넌트는 반드시 있어야 함**.
 - 문서에서는 root layout의 이름을 `DashboardLayout`이라고 했지만, layout은 결국 routing page를 위한 것이기 때문에 특별한 이유가 없다면 `RootLayout`으로 명명하는 것이 좋음.
 
 ### 3. Creating a nested route (중첩 라우트 만들기)
+
 - 중첩 라우트는 다중 URL 세그먼트로 구성된 라우트임. 예를 들어 `/blog/[slug]` 경로는 `/`(Root Segment), `blog`(Segment), `[slug]`(Leaf Segment) 세 개의 세그먼트로 구성됨.
 - 폴더는 URL 세그먼트에 매핑되는 경로 세그먼트를 정의하는 데 사용되고, 파일(`page`, `layout` 등)은 세그먼트에 표시되는 UI를 만드는 데 사용됨. 폴더를 중첩하면 중첩된 라우트를 만들 수 있음.
 - `/blog`에 대한 경로를 추가하려면 `app` 디렉토리에 `blog` 폴더를 만들고, 공개적으로 액세스할 수 있도록 `page.tsx` 파일을 추가함.
@@ -2532,6 +2526,7 @@ export default async function PostPage({
 - 폴더 이름을 대괄호(예: `[slug]`)로 묶으면 데이터에서 여러 페이지를 생성하는 데 사용되는 **동적 경로 세그먼트**가 생성됨(예: 블로그 게시물, 제품 페이지 등). 특정 블로그 게시물 경로를 만들려면 `blog` 안에 새 `[slug]` 폴더를 만들고 `page` 파일을 추가함.
 
 ### 4. Dynamic Segment - [slug]의 이해
+
 - **슬러그(Slug)**: 신문·잡지 제목처럼 핵심 의미를 포함한 단어만 조합해 간단명료하게 작성한 경로 표현에서 유래함.
 - 경로 `/blog/[slug]`의 `[slug]` 부분은 불러올 데이터의 key를 의미하므로, 데이터에는 `slug` key가 반드시 있어야 함(`[foo]`라면 데이터에 `foo` key가 있어야 함).
 - 디렉토리 구조: `app/blog/page.tsx`(블로그 메인/목록), `app/blog/[slug]/page.tsx`(블로그 상세 페이지).
@@ -2558,7 +2553,7 @@ export default async function Posts({ params }: { params: { slug: string } }) {
 ```
 
 - **오류**: `Route "/blog/[slug]" used params.slug. params should be awaited before using its properties.`
-  - Next.js 14.2 이후로 `params`와 `searchParams`는 내부적으로 Promise 기반 객체일 수 있어서, 바로 쓰면 안 되고 `await`하거나 props의 구조 분해에서 미리 `await`해야 함(실습 버전은 15.x라 발생). 서버를 재실행해야 정상 동작할 수도 있음.
+  - Next.js 15부터 `params`와 `searchParams`는 Promise 기반 객체이므로, 바로 쓰면 안 되고 `await`하거나 props의 구조 분해에서 미리 `await`해야 함. 서버를 재실행해야 정상 동작할 수도 있음.
   - `async function`: 함수를 `async`로 선언해야 내부에서 `await`를 쓸 수 있음.
   - `const { slug } = await params;`: `await params`는 params가 가리키는 Promise를 해제(resolve)해서 실제 객체 `{ slug: "..." }`를 얻고, `const { slug } = ...`로 그 객체에서 `slug` 프로퍼티만 꺼내 오는 구조 분해 할당임(`const resolved = await params; const slug = resolved.slug;`와 동일).
   - `const post = posts.find((p) => p.slug === slug)`: `posts`는 배열(더미 데이터나 DB 조회 결과)이고, `.find()`는 조건에 맞는 첫 번째 요소를 반환, 못 찾으면 `undefined`를 반환함. 찾는 게 없는데 `post.title` 같은 접근을 하면 런타임 에러가 나므로 `if (!post)` 존재 검사가 필요함(문서에는 없어서 추가한 부분).
@@ -2568,12 +2563,14 @@ export default async function Posts({ params }: { params: { slug: string } }) {
 - `/blog/page.tsx`도 더미 데이터를 `map` 함수(구조 분해 할당)로 출력하도록 수정함. 보통 `/blog/page.tsx`는 포스팅 리스트를, `/blog/[slug]/page.tsx`는 상세 페이지를 출력하는 역할을 함.
 
 ### 5. Nesting layouts (중첩 레이아웃)
+
 - 기본적으로 폴더 계층 구조의 레이아웃도 중첩되어 있음. 즉, 자식 prop을 통해 자식 레이아웃을 감싸게 됨. 특정 경로 세그먼트(폴더) 안에 레이아웃을 추가하여 레이아웃을 중첩할 수 있음.
 - 예를 들어 `/blog` 경로에 대한 레이아웃을 만들려면 `blog` 폴더 안에 새 `layout` 파일을 추가함(`app/blog/layout.tsx`). `[slug]`에도 동일하게 레이아웃을 추가해볼 수 있음(`app/blog/[slug]/layout.tsx`).
 - 위 레이아웃들을 결합하면 루트 레이아웃(`app/layout.tsx`)이 blog 레이아웃(`app/blog/layout.tsx`)을 감싸고, blog 레이아웃은 blog page와 블로그 게시물 페이지(`[slug]`)를 감쌈.
 - 실습: RootLayout / BlogLayout / SlugLayout 각각에 구분되는 header·footer 문구를 추가한 뒤 렌더링 결과를 확인하면, `Root Layout Header` → `Blog Layout Header` → `Slug Layout Header` → 페이지 콘텐츠 → `Slug Layout Footer` → `Blog Layout Footer` → `Root Layout Footer` 순서로 계층적으로 중첩되어 출력됨을 확인함.
 
 ### 6. Rendering with search params (검색 매개변수를 사용한 렌더링)
+
 - 서버 컴포넌트 `page`에서는 `searchParams` prop(타입: `Promise<{ [key: string]: string | string[] | undefined }>`)을 사용하여 검색 매개변수에 접근할 수 있음.
 - `searchParams`를 사용하면 해당 페이지는 **동적 렌더링(dynamic rendering)**으로 처리됨. URL의 쿼리 파라미터를 읽기 위해서는 요청(request)이 필요하기 때문에, Next.js는 이 페이지를 정적으로 미리 생성할 수 없고 요청이 올 때마다 새로 렌더링함.
 - 클라이언트 컴포넌트는 `useSearchParams` Hook을 사용하여 검색 매개변수를 읽을 수 있음.
@@ -2613,6 +2610,7 @@ export default async function ProductsPage({
 - 브라우저 확인: `/products` 접속 시 `id: non id`, `name: non name`(기본값)이 출력되고, `/products?id=foo&name=bar` 접속 시 `id: foo`, `name: bar`가 출력됨. 없는 속성(`&etc=1`)을 추가해도 오류는 없지만 의미는 없으며, 속성은 필요한 만큼 사용 가능함.
 
 ### 7. Linking between pages (페이지 간 연결) & Route 방식 비교
+
 - `<Link>`는 Next.js에서 경로를 탐색하는 기본 방법이며, 보다 고급 탐색을 위해 `useRouter` Hook을 사용할 수도 있음.
 - **React vs Next.js 라우팅 방식 차이**
 
@@ -2630,12 +2628,14 @@ export default async function ProductsPage({
 ## [2026-09-16] 3주차: 프로젝트 구성 심화 & Layouts and Pages
 
 ### 1. Folder and file conventions (이어서)
+
 - **Route Groups(라우트 그룹)**: 폴더를 `(folderName)`처럼 괄호로 감싸면 URL 경로에 포함되지 않으면서 코드만 정리할 수 있음. 라우팅되지 않는 파일은 `_folder`(비공개 폴더)에 함께 저장함.
 - **Parallel / Intercepted Routes(병렬 및 가로채기 라우팅)**: 슬롯 기반 레이아웃, 모달 라우팅 같은 특정 UI 패턴에 적합함. 부모 레이아웃에 렌더링되는 명명된 슬롯에는 `@slot`을 사용하고, 인터셉트 패턴(`(.)folder`, `(..)folder`, `(...)folder`)을 사용하면 URL을 변경하지 않고도 다른 경로를 현재 레이아웃 위에 렌더링할 수 있음(예: 목록 위에 모달로 상세 보기 표시).
 - **메타데이터 파일 규칙**: `favicon`, `icon`, `apple-icon` 등 앱 아이콘 파일 / `opengraph-image`, `twitter-image` 등 SNS 공유 이미지 파일 / `sitemap`, `robots` 등 SEO 파일이 규칙적인 이름으로 제공됨.
 - **Open Graph Protocol**: 링크를 SNS(페이스북, 인스타그램, X, 카카오톡 등)로 공유할 때 '미리보기'를 생성하는 프로토콜. 페이스북이 주도하는 표준이며, 웹페이지의 `<head>` 메타 태그에 `og:title`, `og:description`, `og:image` 등을 선언함.
 
 ### 2. Organizing your project (프로젝트 구성하기)
+
 - Next.js는 파일 구성 방식에 제약이 없지만, 체계적인 구성을 돕는 몇 가지 기능을 제공함.
 - **Component hierarchy(컴포넌트 계층 구조)**: `layout.js` → `template.js` → `error.js`(오류 경계) → `loading.js`(서스펜스 경계) → `not-found.js`(오류 경계) → `page.js` 순서로 중첩되어 렌더링됨.
 - **Colocation(코로케이션)**: 파일·폴더를 기능별로 그룹화하여 구조를 명확히 정의하는 것. `app` 디렉토리 내 파일은 `page.js`/`route.js`가 없으면 라우팅되지 않으므로 컴포넌트·유틸 파일을 라우팅 세그먼트 안에 안전하게 함께 둘 수 있음.
@@ -2644,9 +2644,11 @@ export default async function ProductsPage({
 - **src 디렉토리**: `app`을 포함한 애플리케이션 코드를 `src/` 폴더 안에 선택적으로 저장하여, 프로젝트 루트의 설정 파일과 분리할 수 있음.
 
 ### 3. Layouts and Pages
+
 - 이번 장에서는 **레이아웃과 페이지를 만들고 서로 연결하는 방법**을 다룸. Next.js는 파일 시스템 기반 라우팅을 사용하므로 폴더·파일로 경로를 정의함.
 
 #### 3-1. Creating a page (페이지 만들기)
+
 - `page`는 특정 경로에서 렌더링되는 UI임. `app` 디렉토리에 `page` 파일을 추가하고 React 컴포넌트를 `default export`하여 생성함.
 
 ```tsx
@@ -2657,6 +2659,7 @@ export default function Page() {
 ```
 
 #### 3-2. Creating a layout (레이아웃 만들기)
+
 - `layout`은 여러 페이지에서 공유되는 UI이며, 네비게이션 시 **state와 상호작용을 유지**하고 다시 렌더링되지 않음.
 - `layout` 파일에서 컴포넌트를 `default export`하며, `children` prop(page 또는 다른 layout)을 반드시 받아야 함.
 - `app` 디렉토리 루트에 정의된 레이아웃은 **루트 레이아웃**이라 하며 **필수**이고, `<html>`·`<body>` 태그를 포함해야 함.
@@ -2674,19 +2677,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 ```
 
 #### 3-3. Opting for loading skeletons on a specific route (특정 라우트에 로딩 스켈레톤 적용)
+
 - 특정 라우트 폴더에만 로딩 스켈레톤을 적용하려면 새 라우팅 그룹(예: `(overview)`)을 만들고 그 안으로 `loading.tsx`를 이동함 → URL 구조에 영향을 주지 않고 해당 라우트에만 로딩 UI가 적용됨.
 - 로딩 속도가 빨라 확인이 어려우므로, `await new Promise(resolve => setTimeout(resolve, 3000))`으로 지연시켜 테스트함.
 
 #### 3-4. Creating multiple root layouts (여러 개의 루트 레이아웃 만들기)
+
 - 최상위 `layout.js`를 제거하고 각 라우팅 그룹 내부에 개별 `layout.js`를 추가하면 여러 개의 루트 레이아웃을 만들 수 있음.
 - 완전히 다른 UI/UX를 갖는 섹션(예: `(marketing)`, `(shop)`)으로 앱을 분할할 때 유용하며, 각 루트 레이아웃에 `<html>`·`<body>` 태그를 모두 추가해야 함.
 
 ---
 
-
 ## [2026-09-09] 2주차: 프로젝트 수동 생성 & 프로젝트 구조와 라우팅 규칙
 
 ### 1. Installation - 프로젝트 수동 생성 (개념 이해용, 실습은 자동 생성 사용)
+
 - Next.js는 **file-system Routing**을 사용함. `app` 디렉토리 안의 `layout.tsx`(루트 레이아웃, `<html>`/`<body>` 필수)와 `page.tsx`(홈 페이지)로 시작함.
 - 수동 생성 시 타입스크립트 환경이 아니므로 `@types/react`, `@types/react-dom`을 `-D`(devDependencies) 옵션으로 추가 설치해야 오류가 없음.
 - `public` 디렉토리는 정적 리소스(이미지 등) 저장용이며, 기본 URL(`/`)로 바로 참조 가능함(`public/profile.png` → `/profile.png`).
@@ -2695,27 +2700,32 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 - import 절대경로 별칭은 `tsconfig.json`의 `paths` 옵션으로 설정함(예: `@/components/button`). 단, `baseUrl`은 TypeScript 6.0부터 Deprecated(7.0에서 삭제 예정)이므로 최신 방식은 `baseUrl` 없이 `paths`에 상대 경로(`./src/*`)를 직접 명시함.
 
 ### 2. 자동 생성 방식 (`pnpm create next-app@latest`)
+
 - 실습에서는 이 방식을 사용함. 프로젝트 이름 입력 후 **Yes(권장 기본값) / No, 이전 설정 재사용 / No, 직접 커스터마이즈** 중 선택함.
 - 커스터마이즈 시 TypeScript, ESLint, React Compiler, Tailwind CSS, `src/` 디렉토리, App Router, import alias(기본 `@/*`) 여부를 순서대로 선택함.
 - 자동 생성 시 `tsconfig.json`, `eslint.config.mjs`, `app/layout.tsx`, `app/page.tsx` 등 수동 생성 시 직접 해야 했던 설정들이 자동으로 처리됨.
 
 ### 3. ESLint 설정 방식: `.eslintrc.json` vs `eslint.config.mjs`
+
 - `.eslintrc.json`은 JSON 형식으로 간단하지만 주석·조건문 등을 쓸 수 없어 복잡한 설정이 어려움.
 - `eslint.config.mjs`는 JS 모듈(ESM) 형식으로, ESLint v9 이상 공식 권장 방식이며 최신 Next.js의 기본값임. 함수/변수 등을 사용한 동적 설정이 가능함.
 - 두 방식 모두 현재 지원되며, 필요 시 서로 마이그레이션 가능함.
 
 ### 4. 용어 정의
+
 - **route(라우트)**: 경로 / **routing(라우팅)**: 경로를 찾아가는 과정. path와의 혼동을 피하기 위해 대부분 "라우팅"으로 번역함.
 - **directory / folder**: OS에 따라 다른 용어일 뿐 같은 의미로 이해하면 됨.
 - **segment**: 라우팅과 관련된 directory의 별칭 정도로 이해하면 됨.
 
 ### 5. Folder and file conventions (폴더 및 파일 규칙)
+
 - **최상위 폴더**: `app`(앱 라우터), `pages`(페이지 라우터), `public`(정적 리소스), `src`(선택적 소스 폴더).
 - **최상위 파일**: `next.config.js`(Next.js 설정), `package.json`(종속성/스크립트), `.env`류(환경 변수), `tsconfig.json`/`jsconfig.json`(타입/모듈 설정) 등.
 - **라우팅 파일**: `layout`(레이아웃), `page`(페이지), `loading`(로딩 UI), `error`/`global-error`(오류 UI), `not-found`(404 UI), `route`(API 엔드포인트) 등 규칙적인 이름의 파일로 구성함.
 - **중첩 라우팅(Nested routes)**: 디렉토리 중첩 = URL 세그먼트 중첩. 각 레이아웃은 하위 세그먼트를 감싸며, `page.tsx`나 `route.ts`가 있는 디렉토리만 실제 경로로 공개됨.
 
 ### 6. 동적 라우팅 (Dynamic routes) — 3가지 구분
+
 핵심 차이: **하위 경로를 어디까지 허용하는가** / **동적 세그먼트 없는 기본 경로를 처리할 수 있는가**
 
 | 구분 | 디렉토리 구조 | 특징 | 예시 |
