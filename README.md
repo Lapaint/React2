@@ -1,5 +1,421 @@
 # 김민우 (202230305) - React2
 
+## [2026-11-25] 13주차: Fetching Data (이어서)
+
+### 0. 오늘 한 일
+
+- 지난주 `blog` 실습 코드(`Suspense` + `use` Hook)를 다시 정리함.
+- **Fetch의 이해**: `fetch(url).then((res) => res.json())`의 동작을 `Promise`(`resolve`/`reject`)부터 차근차근 학습함.
+- **Suspense Component**와 **`Promise<...>` 타입**이 무엇인지 학습함. (params, cookies 등이 Promise로 바뀐 이유 포함)
+- 서버 컴포넌트에서 쓰던 fetch를 `getPosts()` 함수로 분리하고 `src/lib/getPosts.tsx` 라이브러리로 만들어 보고, 데이터의 전체 흐름을 정리함.
+- 클라이언트 컴포넌트의 커뮤니티 라이브러리인 **SWR**을 설치하고 `blog2` 페이지를 실습함. (제네릭 `<T,>`와 옵셔널 체이닝 포함)
+- **중복된 요청 제거 및 데이터 캐시**(요청 메모이제이션, `force-cache`, React `cache()`)의 개념을 학습함.
+
+---
+
+### 1. Fetching Data 복습: `blog` 페이지 코드 설명
+
+- 지난주 `/blog/page.tsx`에서 `<Posts>` 컴포넌트는 `<Suspense>` 안에 싸여 있음.
+  - 즉, **promise가 해결되는 동안 fallback이 표시됨.** (스트리밍)
+- `posts.tsx` 코드 추가 설명
+  - line 3: `use`를 import함.
+  - line 10: Promise로부터 받은 객체를 사용하기 위해 `use(posts)`를 사용함.
+- 클라이언트 컴포넌트(`posts.tsx`)는 문서에 있는 것을 그대로 사용해도 되지만, `src/`를 사용하는 경우 **라우팅 페이지를 제외한 일반 컴포넌트는 `src/components/` 아래에 모아 놓는 것**이 좋음.
+  - 필요에 따라 `src/components/ui`처럼 서브 디렉토리를 만들어 관리함.
+- 테스트를 위해 Navigator(`layout.tsx`의 `<nav>`)에 `/blog` 링크를 만들어 확인함. (지난주에 완료)
+
+---
+
+### 2. Fetch의 이해
+
+- 실습한 코드에 `fetch(url).then((res) => res.json())`이라는 부분이 있었고, 이 부분을 좀 더 이해하고 넘어감.
+
+#### 2-1. `fetch(url)`
+
+- `fetch()` 함수는 **브라우저의 Fetch API**로, HTTP 요청을 보낼 때 사용함.
+- 기본적으로 **GET 방식**으로 요청을 수행함.
+- 첫 번째 인자로 요청(request)할 URL, 두 번째 인자로 요청 옵션을 전달함.
+  - 옵션은 `method`, `headers`, `body` 등이 있음. (developer.mozilla.org 참고)
+- **`Promise<Response>` 객체**를 반환함.
+- 응답이 도착하면 `then()`을 통해 결과를 처리함.
+- 성공적으로 응답이 도착하면 `resolve()` 함수가 호출됨. 즉 Promise는 **네트워크 요청이 완료되면 resolve(성공)** 됨.
+
+> **주의**: HTTP 상태 코드가 **4xx/5xx여도 Promise는 reject(오류)되지 않음.**
+> 네트워크 에러(통신 오류)가 아니라면 무조건 resolve가 되므로, 404/500 등의 오류를 처리하려면 **예외처리가 별도로 필요**함.
+
+```tsx
+function getPosts() {
+  return fetch('https://jsonplaceholder.typicode.com/posts').then((res) =>
+    res.json()
+  )
+}
+```
+
+#### 2-2. Promise의 기본 구조
+
+```js
+const promise = new Promise((resolve, reject) => {
+  // 비동기 작업 수행
+  if (성공) {
+    resolve('성공 결과')
+  } else {
+    reject('에러 메시지')
+  }
+})
+```
+
+- `new Promise()`를 호출하면 Promise 객체가 생성됨.
+- 생성자의 인자로 callback 함수가 들어가는데, 이 callback은 **두 개의 매개변수**를 받음.
+  - `resolve`: 작업이 **성공했을 때** 호출하는 함수
+  - `reject`: 작업이 **실패했을 때** 호출하는 함수
+
+#### 2-3. `resolve()`의 기능
+
+- `resolve(value)`는 Promise의 상태를 **"fulfilled(이행됨)"** 으로 바꾸고, 그 값(value)을 `.then()`으로 전달함.
+
+```js
+const promise = new Promise((resolve) => {
+  resolve('완료!')
+})
+
+promise.then((result) => {
+  console.log(result) // 출력: "완료!"
+})
+```
+
+- 예에서는 `resolve('완료!')`를 호출한 순간, promise의 상태는 "fulfilled"로 바뀌고 `result`로 `'완료!'`가 전달됨.
+
+#### 2-4. 자주 혼동하는 부분
+
+- `resolve`는 Promise 안에서 **자동으로 전달되는 함수**임.
+- 직접 정의하는 게 아니라 `new Promise` 내부 callback의 **첫 번째 매개변수**로 주어짐.
+
+```js
+// 다음과 같이 식으로 만드는 게 아닙니다. ( X )
+const resolve = () => {}
+
+// 다음과 같이 사용해야 합니다. ( O )
+new Promise((resolve, reject) => { ... })
+```
+
+#### 2-5. 이미 존재하는 Promise를 resolve하는 경우
+
+- 경우에 따라서 새 Promise를 만들지 않고, 이미 존재하는 값을 **"즉시 이행된 Promise"** 로 감싸고 싶을 때가 있음.
+- 이런 경우 `Promise.resolve()`를 사용함.
+
+```js
+Promise.resolve('이미 완료된 값').then(console.log)
+// 출력: "이미 완료된 값"
+```
+
+- 이것은 `new Promise((resolve) => resolve('이미 완료된 값'))`와 같은 의미임.
+
+#### 2-6. `.then((res) => ...)`
+
+- `fetch()`가 반환한 Promise 객체가 `.then()` 메서드를 가지고 있음.
+- Promise 객체가 resolve(성공)되면, `.then()`의 callback 함수가 실행됨.
+- 여기서 `res`는 서버에서 반환된 **Response 객체**임. (status, header, body 등 HTTP 응답 전체를 포함)
+  - `res.ok`: 상태 코드가 200~299인지 불리언(Boolean)으로 알려줌.
+  - `res.status`: 상태 코드를 숫자로 알려줌. (예: 200, 404)
+- fetch와 마찬가지로 **예외처리는 별도로** 해야 함.
+
+> 참고: MDN의 **Fetch API 사용하기**에는 POST 구현 예제(`postData`)가 있음.
+> `method`(GET/POST/PUT/DELETE), `mode`, `cache`, `credentials`, `headers`, `redirect`, `referrerPolicy`, `body` 옵션을 설정할 수 있고, `body`의 데이터 유형은 반드시 `Content-Type` 헤더와 일치해야 함.
+
+#### 2-7. `res.json()`
+
+- `res.json()`은 이 Response 객체의 본문(body)을 **JSON으로 파싱하는 비동기 함수**임.
+- 내부적으로 문자열 형태의 Response body를 읽고 `JSON.parse()`를 수행하여 자바스크립트 객체로 변환함. (`response stream → text → JSON.parse(text)`)
+- 이 함수도 Promise를 반환하기 때문에 다시 `then()` 체이닝을 통해 파싱된 데이터를 사용할 수 있음.
+- 파싱이 완료되면 resolve(성공)되고, 파싱에 실패(유효하지 않은 JSON)하면 reject(거부)됨. → JSON 파싱 에러의 예외 처리가 필요함.
+- **Response body는 한 번만 읽을 수 있음.** `res.json()` 또는 `res.text()` 등 하나만 사용이 가능함.
+
+#### 2-8. 정리
+
+| 구성 요소 | 소속 | 설명 | 예시 |
+| --- | --- | --- | --- |
+| `fetch()` | 전역 함수(Web API) | HTTP 요청을 보내고 `Promise<Response>`를 반환 | `fetch(url)` |
+| `.then()` | Promise 메서드 | Promise가 완료되면 callback 실행 | `fetch(url).then(...)` |
+| `.json()` | Response 메서드 | Body를 JSON으로 변환하는 또 다른 Promise 반환 | `res.json()` |
+
+```tsx
+// src/app/blog/page.tsx (getPosts를 한 파일 안에 둔 형태)
+import Posts from '@/components/posts';
+import { Suspense } from 'react';
+
+function getPosts() {
+  return fetch('https://jsonplaceholder.typicode.com/posts').then((res) =>
+    res.json()
+  )
+}
+
+export default function Page() {
+  // Don't await the data fetching function
+  // await를 사용하지 않고 Promise를 반환합니다.
+  const posts = getPosts()
+
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <Posts posts={posts} />
+    </Suspense>
+  )
+}
+```
+
+---
+
+### 3. Suspense Component란 무엇인가?
+
+- 비동기 작업 중에 UI의 일부를 **일시적으로 대체 UI(fallback)** 로 보여주어 사용자 경험을 향상시키는 React 기능임. (예: 데이터 로딩, 컴포넌트 동적 임포트)
+
+**[Suspense의 핵심 기능]**
+
+- 비동기 작업이 완료될 때까지 해당 컴포넌트 트리 렌더링을 **일시 중지**함.
+- 작업이 완료되면 **실제 UI로 자동 전환**함.
+- 비동기 로딩 중 보여 줄 **fallback UI**(로딩 인디케이터 등)를 지정할 수 있음.
+- `import { Suspense } from 'react'`로 import하여 사용함.
+- Suspense 내부에 여러 개의 컴포넌트가 있을 경우, 내부 컴포넌트 중 하나라도 로딩 중이면 fallback UI가 표시되고, **모든 작업이 완료되면 한 번에 실제 UI가 노출**됨.
+- 이 기능을 활용하면 여러 비동기 컴포넌트를 독립적으로 대기하거나, 병렬 로딩 상태를 효과적으로 관리할 수 있음.
+
+---
+
+### 4. `Promise<...>`란 무엇인가?
+
+- Next.js 15부터 주요 내부 API들이 **비동기(Promise 기반) 구조**로 변경되었음.
+- 내부 API(예: `params`, `searchParams`, `headers`, `cookies`)가 즉시 사용 가능한 값이 아니라 **비동기적으로 처리되며 Promise를 반환**하게 됨.
+- 즉 `Promise<...>`는 비동기 연산의 결과를 나타내는 객체 타입으로, 연산이 즉시 완료되지 않고 **미래의 어느 시점에서 결과가 결정될 때** 이를 표현한다는 의미임.
+- `Promise<{ id: string }>`는 **미래에 `{ id: string }` 객체를 반환하겠다는 약속**임.
+- 즉, 서버 컴포넌트로부터 `Promise<{ id: string }>` 객체를 받았다면, 클라이언트 컴포넌트에서는 **`use` Hook을 사용해서 개별 데이터에 접근**함.
+
+| 항목 | 14 이하 | 15 이상 |
+| --- | --- | --- |
+| 구조 | `{ id: string }` | `Promise<{ id: string }>` |
+| 사용 방식 | `params.id`로 바로 접근 | `const { id } = await params` 사용 필요 |
+| 특징 | 동기 객체 | 비동기 객체 (`await` 필수) |
+
+**[이런 변화가 도입된 이유는?]**
+
+- Next.js의 렌더링 모델이 **RSC(React Server Components) 및 스트리밍 렌더링과 완전하게 통합**되면서, 모든 데이터 소스(params, headers, etc.)가 서버 렌더링 단계에서 지연(lazy) 방식으로 비동기 처리되도록 바뀌었음.
+- 이를 통해 더 빠른 **요청 병렬 처리 및 효율적인 데이터 패칭**이 가능해졌음.
+- 요약하면, `Promise<...>`는 단순히 **"나중에 제공될 비동기 결과"** 를 뜻하며, 라우트 관련 속성들(params, cookies 등)이 모두 Promise 타입으로 제공되어 `await`로 해제해야 정상 동작함.
+
+---
+
+### 5. 서버 컴포넌트에서 `getPosts()` 함수를 사용하려면
+
+#### 5-1. fetch 부분만 별도의 함수로 선언 (1)
+
+- 앞의 예제에서 `getPosts()` 함수를 사용하고 싶다면, **fetch 부분만 별도의 함수로 선언**하면 됨.
+  - 기존: `const posts = fetch('...').then((res) => res.json())`
+  - 변경: `function getPosts() { return fetch('...').then(...) }` 선언 후 `const posts = getPosts()`로 호출
+
+#### 5-2. 라이브러리로 분리 (2)
+
+- 위에서 `getPosts()`를 구현해 봤지만 실무에서 사용한다면 좀 더 복잡해짐.
+  - 통신 방식의 설정, cache 설정, 요청 중단, API Key 사용여부, 예외 처리 등 (자세한 내용은 developer.mozilla.org 참고)
+- 이런 경우라면 **별도의 컴포넌트나 라이브러리로 만들어 놓는 것이 재사용에 유리**함.
+- 그래서 앞의 함수를 라이브러리로 분리해 봄.
+  - `src/lib/` 디렉토리를 만들고, 그 안에 `getPosts.tsx` 파일을 생성함. (지난주에 이미 만든 파일을 다시 설명)
+  - 설명을 위해 fetch는 두 개로 분할함.
+  - 이 라이브러리는 **범용으로 재사용할 목적**으로 작성하기 때문에 URL이나 각종 설정은 **매개변수로 받아서 처리**함.
+
+```tsx
+// src/lib/getPosts.tsx
+export default function getPosts(url: string) {
+  const res = fetch(url);
+  const json = res.then((r) => r.json());
+
+  return json;
+}
+```
+
+- blog 페이지에서 `getPosts` 함수를 호출하기 위해서 **import를 먼저** 해줌. (line 3)
+- 함수를 호출할 때는 반드시 **URL을 string으로 전달**함. (line 7)
+
+```tsx
+// src/app/blog/page.tsx
+import Posts from '@/components/posts';
+import { Suspense } from 'react';
+import getPosts from '@/lib/getPosts';
+
+export default function Page() {
+  // Don't await the data fetching function
+  const posts = getPosts('https://jsonplaceholder.typicode.com/posts');
+
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <Posts posts={posts} />
+    </Suspense>
+  );
+}
+```
+
+#### 5-3. 데이터의 전체적인 흐름
+
+1. `blog`에 접속하면 `getPosts` 라이브러리를 호출하여 fetch 정보(URL)를 전달함.
+2. `getPosts`는 받은 정보를 이용하여 fetch 데이터를 가져온 후 **json 형태로 `blog`에 return**함.
+3. `blog`는 `getPosts`로부터 받은 데이터를 **`Posts` 컴포넌트에 props로 전달**함.
+4. 이때 `blog`는 `Posts`로부터 데이터를 받을 때까지 **`Suspense`로 fallback UI**를 실행함.
+5. `Posts` 컴포넌트는 받은 props를 **`use` Hook**을 사용하여 데이터를 저장함.
+6. 저장된 데이터는 `map` 함수를 사용하여 list를 만들고 그 결과를 `blog`로 return함.
+7. list를 받으면 `blog`는 fallback UI 실행을 중지하고 **즉시 list를 렌더링**함.
+
+---
+
+### 6. 클라이언트 컴포넌트의 커뮤니티 라이브러리: SWR (`blog2`)
+
+#### 6-1. SWR이란?
+
+- 클라이언트 컴포넌트의 fetch data는 **SWR** 또는 **React Query**와 같은 커뮤니티(서드파티) 라이브러리를 사용할 수 있음.
+- **SWR(Stale-While-Revalidate)**: Vercel에서 만든 라이브러리로, 먼저 캐시된(stale/오래된) 데이터를 빠르게 보여준 후, 백그라운드에서 최신 데이터(revalidate)를 다시 가져옴. 그리고 최신 데이터가 도착하면 자동으로 화면을 업데이트함.
+- 이런 라이브러리는 캐싱, 스트리밍 및 기타 기능에 대한 자체적인 의미(semantics)를 가지고 있음.
+
+```bash
+pnpm add swr
+```
+
+- `package.json`의 `dependencies`에 `swr`이 추가됨.
+
+#### 6-2. `url` 타입 오류
+
+- SWR을 사용하려면 먼저 `import useSWR from 'swr'`로 import해야 함.
+- import 후에도 `fetcher`의 `url`에서 다음과 같은 오류가 나옴.
+
+```text
+Parameter 'url' implicitly has an 'any' type. ts(7006)
+```
+
+- 이것은 **url의 type을 지정해 주지 않아서** 발생하는 오류임. → `(url: string)`으로 해결
+
+```tsx
+const fetcher = (url: string) => fetch(url).then((r) => r.json())
+```
+
+#### 6-3. 제네릭(T)을 사용하여 반환 값의 타입을 명시적으로 지정
+
+- 이 경우 반환 타입을 타입스크립트가 추론함. `fetch(url).then((r) => r.json())`의 결과는 일반적으로 `Promise<any>` 또는 `Promise<unknown>`으로 추론됨.
+- 문제는 `any`나 `unknown`으로 추론될 경우, 이 함수를 사용하는 쪽에서는 데이터의 실제 구조(`r.name`, `r.id` 등)를 알 수 없기 때문에, 사용할 때마다 타입을 명시하거나 별도의 타입 가드를 사용해야 한다는 점임.
+- 결과적으로 **타입 안전성이 낮아져 런타임 오류의 가능성이 높아짐.**
+- 이를 해결하기 위해서 TypeScript에서는 **Generic**을 제공함.
+  - TypeScript의 제네릭(Generic)은 **타입을 매개변수처럼 사용**하여 컴포넌트(함수, 클래스 등)를 정의할 때 특정 타입에 종속되지 않도록 만드는 방법임.
+  - 타입을 동적으로 지정하여 동일한 로직을 다양한 타입에 대해 재사용할 수 있음.
+  - 즉, 타입 안정성을 유지하면서도 유연한 코드를 작성할 수 있게 해줌.
+
+```tsx
+// 수정 전
+const fetcher = (url: string) => fetch(url).then((r) => r.json())
+
+// 수정 후 (제네릭 적용)
+const fetcher = <T,>(url: string): Promise<T> => fetch(url).then((r) => r.json())
+```
+
+- 제네릭 `<T,>`를 사용하여 **타입 변수 `T`를 도입**함.
+- 콤마(`,`)는 **JSX 문법과의 충돌을 피하기 위해** 사용됨. (`.tsx`에서 `<T>`는 JSX 태그로 해석될 수 있음)
+- 반환 타입은 `Promise<T>`로 명시적으로 지정함.
+- 이렇게 하면 함수를 호출할 때 원하는 타입을 지정하여 타입 안전하게 사용할 수 있음.
+- 다만 예제 코드에서 위와 같이 수정하면 `data`에서 오류가 발생함.
+
+```text
+'data' is of type 'unknown'. ts(18046)
+```
+
+#### 6-4. 오류의 원인과 해결: `useSWR<Photo[]>`
+
+- `useSWR()` Hook은 기본적으로 **data의 타입을 자동으로 추론하지 않음.**
+- 즉, `fetcher` 함수가 `<T>` 제네릭을 사용하더라도, `useSWR()` 쪽에서 어떤 타입을 `T`로 써야 하는지 알려주지 않으면, TypeScript는 `data`를 `any` 또는 `undefined`로 간주하게 됨.
+- 따라서 `data.map(...)`처럼 배열 메서드를 호출하려고 하면 `'data' is of type 'unknown'` 혹은 `data`가 `any`라서 타입 경고가 뜨는 문제가 발생함.
+- 이 문제를 해결하려면 **`useSWR`에 제네릭 타입을 명시**해 주면 됨.
+
+```tsx
+type Photo = {
+  id: string
+  title: string
+}
+
+const { data, error, isLoading } = useSWR<Photo[]>(url, fetcher)
+```
+
+- `useSWR<Photo[]>`는 `useSWR`의 제네릭 타입으로 **데이터 구조를 알려주는 부분**임. 즉, fetcher가 `Promise<Photo[]>`를 반환한다고 명시하는 것임.
+- `data?.map(...)`에서 `data`는 처음에 `undefined`일 수 있으므로 **옵셔널 체이닝(Optional Chaining, `?.`)** 을 사용하면 안전함.
+  - 옵셔널 체이닝은 객체의 속성이나 메서드에 접근할 때, 해당 속성이나 메서드가 `null` 또는 `undefined`일 가능성이 있을 경우 안전하게 접근할 수 있도록 도와주는 문법임.
+- 타입을 명시하면 `data` 내부의 `post.id`와 `post.title`도 자동으로 타입 체크가 됨.
+
+#### 6-5. `blog2` 최종 코드
+
+```tsx
+// src/app/blog2/page.tsx (Client Component)
+'use client';
+import useSWR from 'swr';
+
+const fetcher = <T,>(url: string): Promise<T> => fetch(url).then((r) => r.json());
+type Photo = {
+  id: string;
+  title: string;
+};
+
+export default function Blog2Page() {
+  const { data, error, isLoading } = useSWR<Photo[]>(
+    'https://jsonplaceholder.typicode.com/photos',
+    fetcher,
+  );
+
+  if (isLoading) return <div>Loading...</div>;
+  if (error) return <div>Error: {error.message}</div>;
+
+  return (
+    <ul>
+      {data?.map((post: { id: string; title: string }) => (
+        <li key={post.id}>{post.title}</li>
+      ))}
+    </ul>
+  );
+}
+```
+
+- `'use client'`가 있는 **client component**이므로 `async`/`await`를 쓸 수 없고, 대신 SWR이 `isLoading`, `error`, `data` 상태를 관리해 줌.
+- `Suspense` + `use` 방식(`blog`)은 서버에서 fetch한 Promise를 넘기는 방식이고, SWR 방식(`blog2`)은 **클라이언트에서 직접 fetch**하는 방식이라는 점이 다름.
+
+---
+
+### 7. 중복된 요청 제거 및 데이터 캐시
+
+#### 7-1. 요청 메모이제이션(request memoization)
+
+- 중복된 fetch 요청을 제거하는 한 가지 방법은 **요청 메모이제이션(request memoization)** 을 사용하는 것임.
+  - 즉, 같은 데이터를 여러 번 요청하지 않게 하려면 '요청 메모이제이션'을 사용할 수 있다는 의미임.
+- 이 메커니즘을 사용하면, 하나의 렌더링 과정(single render pass) 안에서 **같은 URL과 옵션을 가진 GET 또는 HEAD 방식의 fetch 호출들은 하나의 요청으로 결합**됨.
+  - 즉, 렌더링 중에 같은 주소와 설정으로 여러 번 `fetch()`를 호출하더라도, Next.js는 그것들을 하나의 네트워크 요청으로 통합해서 처리함.
+- 이 작업은 자동으로 수행되며, fetch에 Abort 신호를 전달하여 작업을 취소(opt out)할 수 있음.
+- 요청 메모이제이션은 **요청의 수명에 따라 범위가 지정됨.**
+
+#### 7-2. 데이터 캐시
+
+- Next.js의 **데이터 캐시**를 사용하여 fetch 중복을 제거할 수도 있음. 예를 들어, fetch 옵션에서 `cache: 'force-cache'`를 설정함.
+- 데이터 캐시를 사용하면 현재 렌더 패스와 수신 요청에서 데이터를 공유할 수 있음.
+- fetch를 사용하지 않고 대신 **ORM이나 데이터베이스를 직접 사용하는 경우** React `cache` 함수로 데이터 액세스를 래핑할 수 있음.
+
+#### 7-3. 문서 코드 리뷰: React `cache()`
+
+```ts
+// src/lib/data.tsx (문서 예시)
+import { cache } from 'react'
+import { db, posts, eq } from '@/lib/db'
+
+export const getPost = cache(async (id: string) => {
+  const post = await db.query.posts.findFirst({
+    where: eq(posts.id, parseInt(id)),
+  })
+})
+```
+
+- React의 `cache()` 함수를 이용해서 `getPost()` 결과를 **메모이제이션(캐시)** 함. (line 4)
+- `cache()` 내부에서 `db.query.posts.findFirst()`로 데이터베이스에서 특정 게시글을 가져오고 있음. (line 5)
+- 즉, 이 코드는 **"데이터베이스 쿼리를 캐싱하는 함수"** 예제임.
+- 그런데 이 코드가 동작하려면 `@/lib/db` 안에 **데이터베이스 연결 설정과 `posts` 테이블 정의, `eq` 조건문 함수**가 있어야 함.
+- 문서의 예제를 실행해 보기 위해서는 데이터베이스 연결이 필요하므로, 이번 시간에는 코드 리뷰까지만 진행함.
+
+---
+
 ## [2026-11-18] 12주차: Server and Client Components (마무리) & Fetching Data
 
 ### 0. 오늘 한 일
@@ -314,51 +730,6 @@ export default function Posts({ posts }: { posts: Promise<{ id: string; title: s
 5. Promise가 해결되면 `Loading...` 대신 게시글 제목 목록(`<ul>`)이 렌더링됨.
 
 ---
-
-### 5. 오늘 겪은 문제와 해결
-
-| 문제 | 원인 | 해결 |
-| --- | --- | --- |
-| `carousel` 페이지에서 `./carousel` 모듈을 찾지 못함 | 문서 예제의 래퍼 파일(`carousel.tsx`)을 만들지 않았음 | 이미 있는 `Gallery`를 import해서 `<Gallery />`로 렌더링 |
-| `gallery.tsx`에서 `Slide`가 중복 선언됨 | `{ Carousel, Slide }`와 `import Slide`를 함께 사용함 | `Slide`는 `Carousel`의 default export와 같은 것이라 import를 제거함 |
-| `autoplay`의 `delay` 옵션이 동작하지 않음 | 타입 정의(`AutoplayConfig`)에 `delay`가 없음 | `interval`(ms)로 수정함 |
-| `/blog`가 두 군데에서 정의되어 경로 충돌 | `(marketing)/blog`와 `app/blog`가 같은 `/blog`로 해석됨. (`(marketing)`은 라우트 그룹이라 URL에 포함되지 않음) | 이전 실습 폴더를 `(marketing)/blog1`로 이름 변경 (`/blog1`) |
-| `blog` 페이지에서 `posts.map`이 함수가 아니라는 오류 | fetch URL을 `.../post`로 잘못 작성하여 데이터 배열을 받지 못함 | `.../posts`로 수정함 |
-
----
-
-### 6. 오늘 최종 폴더 구조
-
-```text
-src/
-├─ app/                        # 라우팅 페이지만 관리
-│  ├─ layout.tsx               # root layout (Carousel, Blog 메뉴 추가)
-│  ├─ globals.css              # data-theme 기반 light/dark 스타일
-│  ├─ [id]/page.tsx            # slug page (server component)
-│  ├─ counter/page.tsx         # counter page (server component)
-│  ├─ interleaved/page.tsx     # interleaving 예제 (server component)
-│  ├─ carousel/page.tsx        # carousel 예제 (server component, Gallery 사용)
-│  ├─ blog/page.tsx            # Suspense + use Hook 스트리밍 예제 (server component)
-│  └─ (marketing)/
-│     └─ blog1/page.tsx        # 이전 blog 실습 (/blog와 충돌하여 blog1로 이름 변경)
-├─ components/
-│  ├─ Counter.tsx              # client component
-│  ├─ ClientLayout.tsx         # client component (children slot)
-│  ├─ ServerContent.tsx        # server component (fetch)
-│  ├─ ThemeProvider.tsx        # client component (Context 생성 + Provider)
-│  ├─ ThemeStatus.tsx          # client component (useContext + toggle 버튼)
-│  ├─ gallery.tsx              # client component (acme-carousel 래핑, autoplay)
-│  ├─ styles.css               # acme-carousel 스타일 복사본
-│  └─ posts.tsx                # client component (use Hook으로 Promise 읽기)
-├─ ui/
-│  └─ LikeButton.tsx           # client component
-└─ lib/
-   ├─ data.tsx                 # 더미 데이터(posts)
-   └─ getPosts.tsx             # fetch 후 Promise 반환 (await 없음)
-```
-
----
-
 
 ## [2026-11-11] 11주차: Server and Client Components (이어서)
 
@@ -749,36 +1120,6 @@ import Slide from 'acme-carousel'
 
 ---
 
-### 7. 오늘 최종 폴더 구조
-
-<!-- TODO: gallery.tsx, carousel 페이지는 실제 파일 생성 여부 확인 후 맞게 수정 -->
-
-```text
-src/
-├─ app/                        # 라우팅 페이지만 관리
-│  ├─ layout.tsx               # root layout (carousel 메뉴 추가)
-│  ├─ globals.css              # data-theme 기반 light/dark 스타일
-│  ├─ [id]/page.tsx            # slug page (server component)
-│  ├─ counter/page.tsx         # counter page (server component)
-│  ├─ interleaved/page.tsx     # interleaving 예제 (server component)
-│  └─ carousel/page.tsx        # carousel 예제 (server component)
-├─ components/
-│  ├─ Counter.tsx              # client component
-│  ├─ ClientLayout.tsx         # client component (children slot)
-│  ├─ ServerContent.tsx        # server component (fetch)
-│  ├─ ThemeProvider.tsx        # client component (Context 생성 + Provider)
-│  ├─ ThemeStatus.tsx          # client component (useContext + toggle 버튼)
-│  ├─ gallery.tsx              # client component (acme-carousel 래핑)
-│  └─ styles.css               # acme-carousel 스타일 복사본
-├─ ui/
-│  └─ LikeButton.tsx           # client component
-└─ lib/
-   └─ data.tsx                 # 더미 데이터(posts)
-```
-
----
-
-
 ## [2026-11-04] 10주차: Server and Client Components (이어서)
 
 ### 0. 오늘 한 일
@@ -1158,30 +1499,6 @@ html[data-theme='dark'] {
 
 ---
 
-### 5. 오늘 최종 폴더 구조
-
-```text
-src/
-├─ app/                        # 라우팅 페이지만 관리
-│  ├─ layout.tsx               # root layout (ThemeProvider로 감쌈, ThemeStatus 추가)
-│  ├─ globals.css              # data-theme 기반 light/dark 스타일
-│  ├─ [id]/page.tsx            # slug page (server component)
-│  ├─ counter/page.tsx         # counter page (server component)
-│  └─ interleaved/page.tsx     # interleaving 예제 (server component)
-├─ components/
-│  ├─ Counter.tsx              # client component
-│  ├─ ClientLayout.tsx         # client component (children slot)
-│  ├─ ServerContent.tsx        # server component (fetch)
-│  ├─ ThemeProvider.tsx        # client component (Context 생성 + Provider)
-│  └─ ThemeStatus.tsx          # client component (useContext + toggle 버튼)
-├─ ui/
-│  └─ LikeButton.tsx           # client component
-└─ lib/
-   └─ data.tsx                 # 더미 데이터(posts)
-```
-
----
-
 ## [2026-10-28] 9주차: Server and Client Components (이어서)
 
 ### 0. 오늘 한 일
@@ -1388,24 +1705,6 @@ export default function LikeButton({ likes }: { likes: number }) {
 
 ---
 
-### 4. 오늘 최종 폴더 구조
-
-```text
-src/
-├─ app/                    # 라우팅 페이지만 관리
-│  ├─ layout.tsx           # root layout (링크 메뉴)
-│  ├─ [id]/page.tsx        # slug page (server component)
-│  └─ counter/page.tsx     # counter page (server component)
-├─ components/
-│  └─ Counter.tsx          # client component
-├─ ui/
-│  └─ LikeButton.tsx       # client component
-└─ lib/
-   └─ data.tsx             # 더미 데이터(posts)
-```
-
----
-
 ## [2026-10-14] 7주차: Server and Client Components
 
 ### 0. Introduction
@@ -1459,8 +1758,8 @@ import { posts } from '@/lib/data'
 import { notFound } from 'next/navigation'
 
 export default async function PostPage({
-  params
-}: {
+                                         params
+                                       }: {
   params: Promise<{ id: string }>
 }) {
   const { id } = await params;
@@ -1471,13 +1770,13 @@ export default async function PostPage({
   }
 
   return (
-    <div>
-      <main>
-        <h1>{post.title}</h1>
-        {/* ... */}
-        <LikeButton likes={post.likes} />
-      </main>
-    </div>
+          <div>
+            <main>
+              <h1>{post.title}</h1>
+              {/* ... */}
+              <LikeButton likes={post.likes} />
+            </main>
+          </div>
   )
 }
 ```
@@ -1507,9 +1806,9 @@ export default function LikeButton({ likes }: { likes: number }) {
   }
 
   return (
-    <button onClick={handleClick} disabled={isLiking} aria-pressed={false}>
-      👍 {count}
-    </button>
+          <button onClick={handleClick} disabled={isLiking} aria-pressed={false}>
+            👍 {count}
+          </button>
   )
 }
 ```
