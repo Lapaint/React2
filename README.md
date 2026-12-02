@@ -1,5 +1,911 @@
 # 김민우 (202230305) - React2
 
+## [2026-12-02] 14주차: Fetching Data (마무리) & CSS & Image/Font Optimization & Deploying
+
+### 0. 오늘 한 일
+
+- 시험 전 **마지막 수업**이었고, **실습은 진행하지 않고 슬라이드(문서) 내용을 설명 위주로 학습**함. (아래 "실습" 슬라이드는 수업에서 제시된 내용을 정리한 것임.)
+- **Fetching Data 마무리**: 중복된 요청 제거 및 데이터 캐시(Drizzle ORM, better-sqlite3), **스트리밍**(`loading.tsx`, `<Suspense>`), **순차적/병렬 데이터 fetch**와 **사전 로딩(preload)** 패턴을 학습함.
+- **07. CSS**: Tailwind CSS, CSS Modules, Global CSS, 외부 스타일시트, CSS 순서 지정 및 병합, 권장 사항, 개발 vs 프로덕션 차이를 학습함.
+- **09. Image and Font Optimization**: `next/image`(로컬/원격 이미지, WebP), `next/font`(Google/local 글꼴)를 학습함.
+- **10. Deploying(배포)**: Node.js 서버, Docker, 정적 내보내기, Adapters, 그리고 Vercel 배포를 학습함.
+
+---
+
+### 1. 중복된 요청 제거 및 데이터 캐시 (이어서)
+
+- 데이터베이스 쿼리를 캐싱하는 `cache()` 예제를 **정상적으로 테스트하려면 2가지 패키지가 필요**함.
+
+#### 1-1. `drizzle-orm`
+
+- SQL 데이터베이스를 위한 **TypeScript 기반 ORM(Object-Relational Mapping, 객체-관계형 매퍼)** 패키지임.
+- 타입 안전성, 자동화된 마이그레이션, 커스텀 데이터 모델 정의 기능을 제공함.
+- SQL을 직접 작성하는 대신 **타입스크립트 코드로 데이터베이스를 더 쉽고 안전하게** 다룰 수 있게 해 줌.
+
+#### 1-2. `better-sqlite3`
+
+- Node.js 환경에서 **SQLite 데이터베이스와 상호 작용**하기 위한 빠르고 사용하기 쉬운 **동기식 라이브러리**임.
+- 기존의 다른 SQLite 라이브러리보다 더 높은 성능과 속도를 제공함.
+- 비동기 함수 호출 없이 간단하게 데이터베이스 작업을 할 수 있도록 설계됨.
+
+> 이 예제는 데이터베이스 연결 설정과 `posts` 테이블 정의가 있어야 동작하므로, 실행하지 않고 **설명만** 진행함.
+
+---
+
+### 2. 스트리밍 (Streaming)
+
+#### 2-1. 개요와 주의사항
+
+- **경고(Warning)**: 아래 내용은 애플리케이션에서 **`cacheComponents` config 옵션이 활성화되어 있다고 가정**함. 이 플래그는 Next.js 15 Canary에서 도입됨.
+  - Next.js의 별칭은 `latest`와 `canary` 두 가지가 있음.
+  - `latest`는 현재 가장 최신 **안정 버전**, `canary`는 안정화 직전의 **최신 개발 버전**을 의미함.
+- 서버 컴포넌트에서 **`async`/`await`를 사용하는 경우 Next.js는 동적 렌더링을 선택**함.
+  - 즉, 모든 사용자 요청에 대해 서버에서 데이터를 가져와서 렌더링함.
+  - 데이터 요청 속도가 느린 경우, **모든 데이터를 가져올 때까지 전체 경로의 렌더링이 차단**됨.
+- 초기 로드 시간과 사용자 경험을 개선하려면 **스트리밍**을 사용하여 페이지의 HTML을 더 작은 단위의 블록으로 나누고, 점진적으로 서버에서 클라이언트로 해당 블록을 전송할 수 있음.
+- 애플리케이션에서 스트리밍을 구현하는 방법은 두 가지임.
+  1. `loading.tsx` 파일로 페이지 감싸기
+  2. `<Suspense>`로 컴포넌트 감싸기
+
+#### 2-2. `loading.tsx`를 사용하는 방법
+
+- 데이터를 가져오는 동안 **전체 페이지를 스트리밍**하려면, `page`와 **같은 디렉토리에 `loading.tsx` 파일을 생성**함.
+- 예를 들어 `app/blog/page.tsx`를 스트리밍하려면 `app/blog` 디렉토리 안에 `loading.tsx`를 추가하면 됨.
+
+```tsx
+// app/blog/loading.tsx
+export default function Loading() {
+  // Define the Loading UI here
+  return <div>Loading...</div>
+}
+```
+
+- 사용자는 page가 렌더링되는 동안 **레이아웃과 로딩 상태를 즉시 확인**할 수 있고, 렌더링이 완료되면 **새 콘텐츠가 자동으로 교체**됨.
+- `loading.tsx`는 `layout.tsx` 내부에 중첩되며, **`page.tsx` 파일과 그 아래의 모든 자식 파일들을 `<Suspense>`로 자동 래핑**함.
+
+```tsx
+// 컴포넌트 계층 구조 (자동으로 이렇게 감싸짐)
+<Layout>
+  <Header />
+  <SideNav />
+  <Suspense fallback={<Loading />}>
+    <Page />
+  </Suspense>
+</Layout>
+```
+
+- 이 방법은 **경로 세그먼트(layout 및 page) 단위**에는 효과적이지만, **더 세분화된 스트리밍**을 위해서는 `<Suspense>`를 사용할 수 있음.
+
+#### 2-3. `<Suspense>`를 사용하는 방법
+
+- `<Suspense>`는 page의 **어떤 부분을 스트리밍할지 더욱 세부적으로 설정**할 수 있음.
+- 예를 들어 `<Suspense>` 경계를 벗어나는 모든 페이지 콘텐츠는 **즉시 표시**하고, 경계 안에 있는 블로그 게시물 목록은 **스트리밍**할 수 있음.
+
+```tsx
+// app/blog/page.tsx (문서 예시)
+import { Suspense } from 'react'
+import BlogList from '@/components/BlogList'
+import BlogListSkeleton from '@/components/BlogListSkeleton'
+
+export default function BlogPage() {
+  return (
+    <div>
+      {/* This content will be sent to the client immediately */}
+      <header>
+        <h1>Welcome to the Blog</h1>
+        <p>Read the latest posts below.</p>
+      </header>
+      <main>
+        {/* Any content wrapped in a <Suspense> boundary will be streamed */}
+        <Suspense fallback={<BlogListSkeleton />}>
+          <BlogList />
+        </Suspense>
+      </main>
+    </div>
+  )
+}
+```
+
+- `blog` 페이지는 앞의 예제에서 사용했기 때문에, 이번 예제는 `blog2`로 작성해 보라고 안내됨.
+
+#### 2-4. 의미 있는 로딩 상태 만들기
+
+- **즉시 로딩 상태(instant loading state)** 는 탐색(접속) 후 사용자에게 즉시 표시되는 **대체 UI**임. `loading.jsx` 파일을 추가하여 폴더 내에 로딩 상태를 생성하는 것을 의미함.
+- 최상의 사용자 경험을 위해 앱의 응답을 사용자가 쉽게 이해할 수 있도록 **의미 있는 로딩 상태를 디자인**하는 것이 좋음.
+- 예를 들어 **스켈레톤과 스피너**를 사용하거나, 커버 사진·제목 등 향후 화면에 표시될 **작지만 의미 있는 요소**를 사용할 수 있음.
+- 개발 중에는 **React Devtools**를 사용하여 컴포넌트의 로딩 상태를 미리 보고 검사할 수 있음.
+
+| 구분 | 설명 (슬라이드 이미지 기준) |
+|---|---|
+| 스켈레톤 | 콘텐츠가 들어갈 **자리의 윤곽을 회색 막대(placeholder)** 로 먼저 보여주는 방식 |
+| 스피너 | **빙글빙글 도는 원형/막대 등의 아이콘**(진행률 `0%` 표시 포함)으로 로딩 중임을 알려주는 방식 |
+
+---
+
+### 3. 데이터 fetch 예제 (순차 / 병렬 / 사전 로딩)
+
+#### 3-1. 순차적 데이터 fetch
+
+- 트리 구조 내 **중첩된 컴포넌트 각각이 자체 데이터를 가져올 때, 중복 요청이 제거되지 않으면 순차적 데이터 가져오기가 발생**하며 응답 시간이 길어짐.
+- 슬라이드의 그림은 `RootLayout` → `DashboardLayout` → `SettingsPage`가 **Sequential(순차)** 일 때와 **Parallel(병렬)** 일 때의 시간 흐름을 비교한 것임. 순차는 앞의 요청이 끝나야 다음이 시작되어 총 시간이 길어지고, 병렬은 동시에 시작함.
+- 한 번의 fetch가 **다른 하나의 fetch 결과에 따라 달라지는 경우** 이 패턴이 필요할 수 있음.
+  - 예를 들어 `<Playlists>` 컴포넌트는 `<Artist>` 컴포넌트가 fetch를 완료한 후에 fetch를 시작함. `<Playlists>`가 `artistID` prop에 따라 달라지기 때문임.
+- 사용자 경험을 개선하려면 React `<Suspense>`를 사용하여 **데이터를 가져오는 동안 fallback을 표시**해야 함. 이렇게 하면 스트리밍이 활성화되고, 순차적인 데이터 요청으로 인해 **전체 경로가 차단되는 것을 방지**할 수 있음.
+
+```tsx
+// app/artist/[username]/page.tsx (문서 예시)
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ username: string }>
+}) {
+  const { username } = await params
+  // Get artist information
+  const artist = await getArtist(username)
+
+  return (
+    <>
+      <h1>{artist.name}</h1>
+      {/* Show fallback UI while the Playlists component is loading */}
+      <Suspense fallback={<div>Loading...</div>}>
+        {/* Pass the artist ID to the Playlists component */}
+        <Playlists artistID={artist.id} />
+      </Suspense>
+    </>
+  )
+}
+
+async function Playlists({ artistID }: { artistID: string }) {
+  // Use the artist ID to fetch playlists
+  const playlists = await getArtistPlaylists(artistID)
+
+  return (
+    <ul>
+      {playlists.map((playlist) => (
+        <li key={playlist.id}>{playlist.name}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+- 슬라이드에는 "**문서의 코드를 그대로 사용하면 오류가 발생하니 오류를 수정해 보라**"는 과제가 있었으나, 이번 시간에는 실습하지 않음.
+
+#### 3-2. 병렬 데이터 fetch
+
+- 경로 내의 데이터 요청이 **동시에 발생**할 때 병렬 데이터 가져오기가 발생함.
+- 기본적으로 **레이아웃과 페이지는 병렬로 렌더링**되므로, 각 세그먼트는 가능한 한 빨리 데이터 fetch를 시작함.
+- 그러나 **컴포넌트 내부에서 여러 개의 `async`/`await` 요청이 다른 요청 뒤에 배치되는 경우 순차적으로 처리**될 수 있음.
+  - 예를 들어 `getAlbums`는 `getArtist`가 확인될 때까지 **차단**됨.
+
+```tsx
+// app/artist/[username]/page.tsx - 순차 처리되는 예
+import { getArtist, getAlbums } from '@/app/lib/data'
+
+export default async function Page({ params }) {
+  // These requests will be sequential
+  const { username } = await params
+  const artist = await getArtist(username)
+  const albums = await getAlbums(username)
+  return <div>{artist.name}</div>
+}
+```
+
+- **데이터를 사용하는 컴포넌트 외부에서 요청을 정의**하고, **`Promise.all` 등을 사용하여 함께 해결**함으로써 요청을 **병렬로 시작**할 수 있음.
+
+```tsx
+// app/artist/[username]/page.tsx - 병렬 처리
+import Albums from './albums'
+
+async function getArtist(username: string) {
+  const res = await fetch(`https://api.example.com/artist/${username}`)
+  return res.json()
+}
+
+async function getAlbums(username: string) {
+  const res = await fetch(`https://api.example.com/artist/${username}/albums`)
+  return res.json()
+}
+
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ username: string }>
+}) {
+  const { username } = await params
+  const artistData = getArtist(username)
+  const albumsData = getAlbums(username)
+
+  // Initiate both requests in parallel
+  const [artist, albums] = await Promise.all([artistData, albumsData])
+
+  return (
+    <>
+      <h1>{artist.name}</h1>
+      <Albums list={albums} />
+    </>
+  )
+}
+```
+
+- 핵심은 `await`를 붙이지 않고 **먼저 두 요청(Promise)을 모두 시작**한 뒤, `Promise.all`로 한꺼번에 기다리는 것임.
+
+> **알아두면 좋음**
+> - `Promise.all`을 사용할 때 **하나의 요청이 실패하면 전체 작업이 실패**함.
+> - 이 문제를 해결하려면 **`Promise.allSettled`** 메서드를 대신 사용할 수 있음.
+
+#### 3-3. 데이터 사전 로딩 (preload)
+
+- **차단 요청 전에 사전 로드(preload)하는 유틸리티 함수**를 만들어서 데이터를 미리 로드할 수 있음.
+- `<Item>`은 `checkIsAvailable()` 함수에 따라 **조건부로 렌더링**됨.
+- `checkIsAvailable()` 전에 `preload()`를 호출하면 `<Item />`의 **데이터 종속성을 미리 초기화**할 수 있음.
+- `<Item />`이 렌더링될 때쯤이면 해당 데이터는 **이미 가져온 상태**임.
+
+```tsx
+// app/item/[id]/page.tsx
+import { getItem, checkIsAvailable } from '@/lib/data'
+
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}) {
+  const { id } = await params
+  // starting loading item data
+  preload(id)
+  // perform another asynchronous task
+  const isAvailable = await checkIsAvailable()
+
+  return isAvailable ? <Item id={id} /> : null
+}
+
+export const preload = (id: string) => {
+  // void evaluates the given expression and returns undefined
+  // https://developer.mozilla.org/docs/Web/JavaScript/Reference/Operators/void
+  void getItem(id)
+}
+
+export async function Item({ id }: { id: string }) {
+  const result = await getItem(id)
+  // ...
+}
+```
+
+- `void getItem(id)`는 `getItem(id)`를 **호출만 하고 결과(Promise)는 기다리지 않는** 방식임. 요청을 미리 출발시켜 두는 효과가 있음.
+
+---
+
+### 4. 07. CSS
+
+#### 4-0. Introduction
+
+- Next.js는 CSS를 사용하여 응용 프로그램의 스타일을 지정하는 여러 가지 방법을 제공함.
+  - Tailwind CSS
+  - CSS Modules
+  - Global CSS
+  - External Stylesheets
+  - Sass (Guide)
+  - CSS-in-JS (Guide)
+
+#### 4-1. Tailwind CSS
+
+- Tailwind CSS는 사용자 정의 디자인을 구축하기 위한 **저수준 유틸리티 클래스**를 제공하는 **유틸리티 우선(utility-first) CSS 프레임워크**임.
+- 설치:
+
+```bash
+pnpm add -D tailwindcss @tailwindcss/postcss
+```
+
+- 프로젝트를 생성할 때 Tailwind CSS를 선택했으면 **별도의 설치는 필요 없음.**
+- `postcss.config.mjs` 파일에 PostCSS 플러그인을 추가함. (이 파일도 이미 설정되어 있으므로 확인해 보라고 안내됨.)
+
+```js
+// postcss.config.mjs
+export default {
+  plugins: {
+    '@tailwindcss/postcss': {},
+  },
+}
+```
+
+- 전역 CSS 파일에서 Tailwind를 가져옴.
+
+```css
+/* app/globals.css */
+@import 'tailwindcss';
+```
+
+- 루트 레이아웃에서 CSS 파일을 가져옴.
+
+```tsx
+// app/layout.tsx
+import './globals.css'
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  )
+}
+```
+
+#### 4-2. CSS Modules
+
+- CSS 모듈은 **고유한 클래스 이름을 생성하여 CSS의 범위를 로컬로 지정**함.
+- 이를 통해 **이름 충돌에 대한 걱정 없이** 다른 파일에서 동일한 클래스를 사용할 수 있음.
+- 사용을 시작하려면 **`.module.css` 확장자**가 있는 새 파일을 만들고, `app` 디렉토리의 컴포넌트로 가져옴.
+
+```css
+/* app/blog/blog.module.css */
+.blog {
+  padding: 24px;
+}
+```
+
+```tsx
+// app/blog/page.tsx
+import styles from './blog.module.css'
+
+export default function Page() {
+  return <main className={styles.blog}></main>
+}
+```
+
+#### 4-3. Global(전역) CSS
+
+- 전역 CSS를 사용하여 **응용 프로그램 전체에 스타일을 적용**할 수 있음.
+- `app/global.css` 파일을 만들고 루트 레이아웃으로 가져와 **애플리케이션의 모든 경로에 스타일을 적용**함. (RootLayout은 앞에서 작성한 것과 동일하고, `global.css`만 수정해 보라고 안내됨.)
+
+```css
+/* app/global.css */
+body {
+  padding: 20px 20px 60px;
+  max-width: 680px;
+  margin: 0 auto;
+}
+```
+
+```tsx
+// app/layout.tsx
+// These styles apply to every route in the application
+import './global.css'
+```
+
+> **알아두면 좋아요!**
+> - 전역 app 스타일은 디렉토리 내의 모든 레이아웃, 페이지 또는 컴포넌트로 가져올 수 있음.
+> - 그러나 Next.js는 스타일시트에 대한 React의 기본 제공 지원을 사용하여 `Suspense`와 통합하기 때문에, **현재 충돌로 이어질 수 있는 경로 사이를 탐색할 때 스타일시트가 제거되지 않음.**
+> - 진정한 글로벌 CSS(예: Tailwind의 기본 스타일)에는 전역 스타일을 사용하고, 컴포넌트 스타일링에는 Tailwind CSS, 필요한 경우 사용자 정의 CSS에는 CSS 모듈을 사용하는 것이 좋음.
+
+- 정리하면 다음과 같음.
+  1. **전역적으로 한 번만 적용**되어야 하는 스타일은 `global.css`에 선언해서 사용함. (예: Tailwind의 기본 스타일 `tailwindcss`를 global에 import)
+  2. **대부분의 컴포넌트 스타일은 Tailwind**로 처리함.
+  3. Tailwind로 처리하기 어려운 **특정 컴포넌트에 한해서 CSS Modules**로 커스텀 스타일을 만들어 사용함.
+
+#### Next.js에서 추천하는 스타일링 방법
+
+- **Global Styles = 전체 앱에 공통 적용되는 스타일**임. 대표적인 예는 다음과 같음.
+  1. `html`, `body` 기본 스타일
+  2. reset 스타일
+  3. 전역 폰트 import
+  4. 전역 색상/레이아웃 규칙
+  5. 공통 animation 정의 등
+- **반드시 전역적으로 동작해야 하는 스타일만** `globals.css`에 선언해야 함. 즉, 앱 전체에 적용되어야 하는 **단 한 번의 스타일**을 `globals.css`에 정의하라는 의미임.
+- Tailwind CSS 버전에 따라 import 방식이 다름.
+
+```css
+/* 변경 전 (Tailwind CSS 3.x) */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 변경 후 (Tailwind CSS 4.0) */
+@import 'tailwindcss';
+```
+
+#### 4-4. 외부 스타일시트
+
+- 외부 패키지로 제공되는 스타일시트는 `app` 디렉토리의 컴포넌트를 포함하여 **어느 곳에서나 import**해서 사용할 수 있음. (`src` 디렉토리를 사용하는 경우라면 `src` 디렉토리의 어느 곳에서나 사용할 수 있음.)
+
+```tsx
+// app/layout.tsx
+import 'bootstrap/dist/css/bootstrap.css'
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  return (
+    <html lang="en">
+      <body className="container">{children}</body>
+    </html>
+  )
+}
+```
+
+> **알아두면 좋아요!** React 19에서도 `<link rel="stylesheet" href="..." />`를 사용할 수 있음.
+
+#### 4-5. 순서 지정 및 병합
+
+- Next.js는 프로덕션 빌드 중에 스타일시트를 자동으로 **청크(병합)** 하여 CSS를 최적화함.
+- CSS의 순서는 **코드에서 스타일을 가져오는 순서**에 따라 다름.
+- 예를 들어 `<BaseButton>`이 `page.module.css`보다 먼저 import되기 때문에 `base-button.module.css`가 `page.module.css`보다 먼저 요청됨.
+
+```tsx
+// page.tsx
+import { BaseButton } from './base-button'
+import styles from './page.module.css'
+
+export default function Page() {
+  return <BaseButton className={styles.primary} />
+}
+```
+
+```tsx
+// base-button.tsx
+import styles from './base-button.module.css'
+
+export function BaseButton() {
+  return <button className={styles.primary} />
+}
+```
+
+> *Chunking(덩이 짓기)은 정보를 의미 있는 단위로 나누어 묶음으로 만드는 것을 말함. 예를 들어 자연어 처리(NLP)에서 문장을 품사 단위로 나누어 구(phrase) 단위로 묶는 작업을 청크라고 함.
+
+##### 슬라이드 실습: `blog4` (수업에서는 진행하지 않음)
+
+- 먼저 `base-button.module.css`와 `page.module.css`를 만듦. 스타일은 자유롭게 하고, 구분이 쉽게 `background-color` 정도만 다르게 선언함.
+
+| 파일 | `.primary`의 `background-color` | `border-radius` |
+|---|---|---|
+| `base-button.module.css` | `#af4c4c` (붉은색) | `14px` |
+| `page.module.css` | `#4CAF50` (초록색) | `4px` |
+
+- 공통: `color: white; padding: 10px 20px; border: none; cursor: pointer;`
+- 다음으로 `blog4` 페이지와 `BaseButton` 컴포넌트를 문서의 코드로 작성하는데, **문서의 코드를 그대로 이용하면 다음과 같은 오류가 발생**함.
+
+```
+Type '{ className: string; }' is not assignable to type 'IntrinsicAttributes'.
+Property 'className' does not exist on type 'IntrinsicAttributes'. ts(2322)
+```
+
+- 원인은 `BaseButton()`이 **props를 받지 않도록 선언**되어 있는데 `page.tsx`에서 `className`을 넘기고 있기 때문임. (수정 방법은 이번 시간에 다루지 않음.)
+
+##### "먼저 요청"과 "먼저 적용"은 다름
+
+- 문서의 "`base-button.module.css`가 먼저 요청된다"는 설명은 **문서의 설명 부족에서 오는 오해**임. **"먼저 요청"한 것이지, "먼저 적용"된다는 의미가 아님.**
+- CSS의 적용 순서가 기억나는지? **CSS는 HTML 태그에 가까울수록 먼저 적용**됨.
+- 그렇다면 class에서는? class도 중복 선언이 가능함. 예를 들어 `class='foo bar'`처럼 여러 개의 class를 사용할 수 있고, `foo`와 `bar`가 다른 class이기 때문에 **두 가지 스타일이 모두 적용**됨.
+- 그러나 예제에서는 **다른 스타일 파일에서 같은 이름의 `primary` class**를 가져옴.
+  - 일반 HTML에서는 다른 스타일 파일에서 같은 이름의 `primary` class를 가져올 수 없음.
+  - 그러나 Next.js에서는 class 이름이 중복되는 경우, 만드는 과정에서 **class 이름 앞에 파일 이름 등으로 구분**해 줌. 이런 기능 때문에 같은 이름의 class도 사용할 수 있음.
+  - 이렇게 내용이 같은 class인 경우 **마지막 class의 스타일이 적용**됨.
+- 개발자 도구로 확인하면 버튼의 class가 `base-button-module__(해시)__primary page-module__(해시)__primary`처럼 **파일 이름이 앞에 붙은 두 개의 class**로 생성되어 있고, 뒤쪽인 `page-module`의 `background-color`(`#4caf50`)가 적용되며 앞쪽 `base-button-module`의 속성은 취소선으로 표시됨.
+
+#### 4-6. Recommendations (권장 사항)
+
+**CSS 순서를 예측 가능하게 유지하려면**
+
+- CSS import는 **하나의 JavaScript 또는 TypeScript entry 파일**에 포함시키도록 함.
+- 글로벌 스타일과 Tailwind 스타일시트는 **애플리케이션 루트에서 import** 함.
+- Tailwind CSS는 일반적인 디자인 패턴을 유틸리티 클래스로 지원하기 때문에 **대부분의 스타일링에 사용**하는 것이 좋음.
+- Tailwind 유틸리티로 충분하지 않을 때는 **컴포넌트별 스타일에 CSS module**을 사용함.
+- CSS 모듈에는 **일관된 명명 규칙**을 적용함. (예: `<name>.tsx` 컴포넌트에 `<name>.module.css`를 사용)
+- 공유 스타일을 **공유 컴포넌트로 추출**하여 중복 import를 방지함.
+- ESLint의 `sort-imports`와 같이 **import 순서를 자동 정렬하는 Lint나 포맷터를 비활성화**함. (자동 정렬되면 CSS 순서가 바뀔 수 있기 때문임.)
+- CSS 분할(`cssChunking`) 방식을 제어하려면 `next.config.js`의 `cssChunking` 옵션을 사용함.
+
+> - entry 파일: 번들링을 할 때 **최초로 진입하는 파일**
+> - utility class: 미리 정의된 class를 HTML 요소에 직접 적용하여 스타일을 정의하는 방식
+
+#### 4-7. 개발 vs 프로덕션
+
+- 개발 중(`next dev`)에는 **Fast Refresh(빠른 새로 고침)** 로 CSS 업데이트가 즉시 적용됨.
+- 프로덕션 환경(`next build`)에서는 모든 CSS 파일이 자동으로 **압축(minify / `*.min.css`)** 되고 **코드 분할된 `.css` 파일**로 연결되어, 각 경로에 **최소한의 CSS만 로드**되도록 보장함.
+- 프로덕션 환경에서는 **자바스크립트가 비활성화된 상태에서도 CSS가 로드**되지만, 개발 환경에서는 Fast Refresh를 위해 자바스크립트가 필요함.
+- 개발 환경에서는 CSS 순서가 다르게 동작할 수 있기 때문에, **최종 CSS 순서를 확인하려면 항상 빌드(`next build`)를 확인**함.
+
+---
+
+### 5. 09. Image Optimization (이미지 최적화)
+
+#### 5-1. `<Image>` 컴포넌트
+
+- Next.js의 `<Image>` 컴포넌트는 HTML `<img>` 요소를 **확장하여 제공**함.
+  - **크기 최적화**: 각 기기에 맞게 자동으로 적절한 크기의 이미지를 제공하며, **WebP**와 같은 최신 이미지 형식을 사용함.
+  - **시각적 안정성**: 이미지 로딩 시 **레이아웃 이동(layout shift)을 자동으로 방지**함.
+  - **페이지 로딩 속도 향상**: 브라우저의 기본 지연 로딩(native browser lazy loading) 기능을 사용하여 **뷰포트에 들어갈 때만 이미지를 로드**하고, 흐림 효과를 적용한 placeholder를 제공함.
+  - **자산(Asset) 관리의 유연성**: 원격 서버에 저장된 이미지도 원하는 대로 이미지 크기를 조정할 수 있음.
+- `<Image>`를 사용하려면 `next/image`에서 import하여 컴포넌트 내에서 렌더링에 사용함.
+
+```tsx
+// app/page.tsx
+import Image from 'next/image'
+
+export default function Page() {
+  return <Image src="" alt="" />
+}
+```
+
+#### WebP 파일의 특징
+
+- WebP는 **효율적인 압축으로 파일 크기가 작고**, 손실 및 무손실 압축을 지원하며, **투명도(알파 채널) 및 애니메이션 기능을 지원**함.
+- 이러한 특징으로 웹 페이지 로딩 속도를 향상시키고 대역폭 사용량을 줄일 수 있으며, JPEG, PNG, GIF 등 기존 이미지 형식의 장점을 한 번에 포함할 수 있음.
+- WebP의 장점
+  - 파일 크기가 작아 웹사이트 로딩 속도를 개선함.
+  - 데이터 전송 속도를 높이고 저장 공간을 절약할 수 있음.
+  - 기존 이미지 형식의 단점을 보완하여 고품질 이미지를 효율적으로 표현할 수 있음.
+
+#### 5-2. 로컬 이미지
+
+- 정적 파일(이미지, 폰트 등)은 루트 디렉토리의 **`public` 디렉토리**에 저장할 수 있음.
+- `public` 디렉토리 내의 파일은 **기본 URL(`/`)을 시작으로 코드에서 참조**할 수 있음.
+- 로컬 이미지를 사용하는 방법은 두 가지임.
+
+```tsx
+// ① public 경로 문자열로 지정 (width, height를 직접 지정해야 함)
+import Image from 'next/image'
+
+export default function Page() {
+  return (
+    <Image
+      src="/profile.png"
+      alt="Picture of the author"
+      width={500}
+      height={500}
+    />
+  )
+}
+```
+
+```tsx
+// ② import 방식 (width, height, blurDataURL이 자동으로 제공됨)
+import Image from 'next/image'
+import ProfileImage from './profile.png'
+
+export default function Page() {
+  return (
+    <Image
+      src={ProfileImage}
+      alt="Picture of the author"
+      // width={500} automatically provided
+      // height={500} automatically provided
+      // blurDataURL="data:..." automatically provided
+      // placeholder="blur" // Optional blur-up while loading
+    />
+  )
+}
+```
+
+##### 슬라이드 실습 1: `blog` 이미지 (수업에서는 진행하지 않음)
+
+- `blog` 라우팅 페이지를 만들고, 문서 코드에서 몇 가지만 수정해서 작성함.
+- 현재 `public`에 있는 이미지 중에서 `profile.png`는 없으므로, 실습을 위해 공유된 png 파일을 다운받아 사용함. (슬라이드 코드에서는 `/nextjs.png`를 사용)
+- 만일 브라우저를 **다크 모드**로 사용 중이라면 `dark:invert` 클래스를 추가해 줌.
+- 그리고 **`width`와 `height` 프로퍼티는 반드시 입력**해 주어야 함. (Next.js v13 이상)
+- `RootLayout`에 네비게이션도 추가함.
+
+```tsx
+// src/app/blog/page.tsx
+import Image from 'next/image'
+
+export default function Page() {
+  return (
+    <>
+      <Image
+        className="dark:invert"
+        src="/nextjs.png"
+        alt="Picture of the author"
+        width={360}
+        height={218}
+      />
+    </>
+  )
+}
+```
+
+#### import 이미지 vs public 이미지
+
+- Next.js의 핵심 기능 중 하나인 **자동 이미지 최적화의 혜택을 최대한 누리려면 import 방식을 우선적으로 고려**해야 함. Next.js 공식 문서에서 가장 강력하게 권장하는 방식임.
+
+**import 방식을 사용하는 경우** (대부분의 로컬 이미지)
+
+- 컴포넌트 내에서 사용하는 모든 이미지: UI 요소, 배경 이미지, 로고 등
+- **빌드 타임에 경로가 확정된 이미지**: 소스 코드와 함께 빌드되어야 하는 정적인 이미지 파일
+- 최적화와 성능이 가장 중요한 이미지: Next.js가 **자동으로 WebP 변환, 지연 로딩, 다양한 화면 크기에 맞는 이미지 생성(`srcset`)** 등을 적용하여 **CLS(Cumulative Layout Shift)** 를 효과적으로 방지할 수 있음.
+
+**public 디렉토리 방식을 사용하는 경우**
+
+- 웹 루트에서 직접 접근해야 하는 파일
+  - `favicon.ico`, `robots.txt`, `manifest.json` 등 메타 파일
+  - 외부 스크립트나 서비스(예: 웹 크롤러, SEO 도구)가 웹 루트(`/`)에서 직접 접근해야 하는 파일
+- 경로 문자열이 필요한 경우
+  - 동적으로 경로를 구성해야 할 때 (예: 서버 API 응답에 따라 이미지 경로가 달라지는 경우)
+  - 정적인 URL이 필요한 경우 (예: CMS나 데이터베이스에 저장된 이미지를 Next.js가 아닌 다른 곳에서 참조해야 할 때)
+  - CSS 파일에서 **배경 이미지**로 사용할 때 (import 방식은 CSS에서 사용하기 어려움)
+- `<Image>` 컴포넌트를 사용할 수 없는 경우: 일반 `<img>` 태그를 사용해야 하는 특수한 상황. 이 경우 **성능 최적화는 포기**해야 함.
+
+**정리하면**
+
+| 방식 | 사용 | 비고 |
+|---|---|---|
+| Static Import | **99%의 이미지** (로고, 아이콘, 포스트 썸네일, 상품 이미지, 히어로 이미지 등 앱 안에 표시되는 거의 모든 정적 이미지) | 성능 차이가 비교가 되지 않을 만큼 큼 |
+| `public` 디렉토리 | **꼭 필요한 예외적인 경우에만** | `favicon.ico` / `robots.txt` / `manifest.json`, OG 이미지 / Twitter Card / 메타 이미지, 사용자 업로드 이미지나 CMS에서 런타임에 경로가 결정되는 이미지 |
+
+#### 5-3. 원격 이미지
+
+- 원격 이미지를 사용할 때 `src` 속성에 **URL 문자열**을 지정할 수 있음.
+
+```tsx
+// app/page.tsx
+import Image from 'next/image'
+
+export default function Page() {
+  return (
+    <Image
+      src="https://s3.amazonaws.com/my-bucket/profile.png"
+      alt="Picture of the author"
+      width={500}
+      height={500}
+    />
+  )
+}
+```
+
+- Next.js는 **빌드 과정에서 원격 파일에 접근할 수 없기 때문에**, `width`, `height` 및 옵션인 `blurDataURL` 속성을 **수동으로 제공**해야 함.
+- `width`와 `height`는 이미지의 **정확한 종횡비를 추론**하고, 이미지 로딩으로 인한 **레이아웃 변동(CLS)을 방지**하는 데 사용됨.
+- 또는 **`fill` 속성**을 사용해서 이미지가 부모 요소의 크기를 채우도록 할 수도 있음.
+- 원격 서버의 이미지를 **안전하게 허용**하려면 `next.config.js`에서 **허용되는 URL 패턴 목록을 정의**해야 함. 악의적인 사용을 방지하기 위해 **가능한 한 구체적으로 지정**함.
+- 예를 들어 다음 구성은 특정 AWS S3 버킷의 이미지만 허용함.
+
+```ts
+// next.config.ts
+import type { NextConfig } from 'next'
+
+const config: NextConfig = {
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 's3.amazonaws.com',
+        port: '',
+        pathname: '/my-bucket/**',
+        search: '',
+      },
+    ],
+  },
+}
+
+export default config
+```
+
+- Next.js Image의 전체 기능 세트는 **API Reference**를 참고함. (`next/image` 컴포넌트를 사용하여 Next.js 애플리케이션에서 이미지를 최적화함.)
+
+---
+
+### 6. 09. Font Optimization (글꼴 최적화)
+
+#### 6-1. 글꼴 최적화 (`next/font`)
+
+- `next/font` 모듈은 **자동으로 글꼴을 최적화**하고, **외부 네트워크 요청을 제거**하여 개인 정보 보호와 성능을 향상시킴.
+- 이 모듈은 모든 글꼴 파일에 대한 **자체 호스팅 기능이 내장**되어 있어서, 레이아웃 이동 없이 웹 글꼴을 최적의 상태로 로드할 수 있음.
+- 사용 방법
+  1. `next/font/local` 또는 `next/font/google`에서 import함.
+  2. 적절한 옵션과 함께 **함수처럼 호출**하여 사용함.
+  3. 글꼴을 적용할 때는 엘리먼트의 **`className`** 을 이용하여 설정함.
+- 글꼴은 **글꼴이 사용되는 컴포넌트에만 적용**됨. 전체 애플리케이션에 폰트를 적용하려면 **Root Layout**에 글꼴을 추가함.
+
+```tsx
+// app/layout.tsx
+import { Geist } from 'next/font/google'      // ① import
+
+const geist = Geist({                          // ② 함수처럼 호출
+  subsets: ['latin'],
+})
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className={geist.className}>   {/* ③ className으로 적용 */}
+      <body>{children}</body>
+    </html>
+  )
+}
+```
+
+#### 6-2. Google 글꼴
+
+- **모든 Google 글꼴을 자동으로 자체 호스팅**할 수 있음. 즉, 사용자가 일일이 폰트 파일을 다운로드해 서버에 올릴 필요 없이, Next.js가 알아서 구글 폰트 파일을 자신의 서버로 복사하고 경로까지 자동으로 연결해 준다는 의미임.
+- 글꼴은 **정적 assets으로 저장**되며, 배포와 동일한 도메인에서 제공되므로 사용자가 사이트를 방문할 때 **브라우저에서 Google에 요청을 보내지 않음.**
+- Google 글꼴을 사용하려면 `next/font/google` 경로에서 원하는 글꼴을 가져옴.
+- 최상의 성능과 유연성을 위해 **가변 폰트(variable fonts)** 사용을 권장함. 그러나 가변 글꼴을 사용할 수 없는 경우 **`weight`(글꼴 두께)를 지정**해야 함.
+
+```tsx
+// app/layout.tsx
+import { Roboto } from 'next/font/google'
+
+const roboto = Roboto({
+  weight: '400',
+  subsets: ['latin'],
+})
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  return (
+    <html lang="en" className={roboto.className}>
+      <body>{children}</body>
+    </html>
+  )
+}
+```
+
+**보충 설명 - `next/font/google`**
+
+- `next/font/google`은 구글 폰트를 최적화해서 사용할 때 import 함. 폰트는 구글 폰트 사이트에서 마음에 드는 것을 고르면 되지만 한 가지 문제가 있음.
+- 폰트의 이름이 **한 단어**로 되어 있는 경우라면 정상으로 동작함.
+- 그러나 이름이 **여러 단어**로 되어 있는 경우는 **`snake_case`** 를 사용함. (예: `Nanum Pen Script` → `Nanum_Pen_Script`)
+- 그럼에도 정상 동작을 하지 않을 때는 **다운로드 받아 local에서 사용**해야 함.
+
+#### 6-3. 로컬 글꼴
+
+- `localFont` 함수를 사용하려면 `next/font/local`에서 import한 후 로컬 글꼴 파일의 경로를 `src`에 지정함.
+- 글꼴은 `public` 디렉토리에 저장하거나, `app` 디렉토리 내부에 함께 배치할 수 있다고 문서에 설명되어 있음.
+
+```tsx
+// app/layout.tsx
+import localFont from 'next/font/local'
+
+const myFont = localFont({
+  src: './my-font.woff2',
+})
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  return (
+    <html lang="en" className={myFont.className}>
+      <body>{children}</body>
+    </html>
+  )
+}
+```
+
+- 다만 **문서의 설명은 `public` 디렉토리를 사용하라고 되어 있으나, 실제 테스트를 해 보면 오류가 있다**고 함.
+
+**보충 설명 - `next/font/local`**
+
+- `next/font/local`은 프로젝트 안에 저장된 **로컬 폰트 파일**을 사용할 때 import 함.
+- **`public` 폴더 안의 폰트를 읽을 수 없음.**
+  - 이유는 `next/font/local`은 **실제 파일 경로(파일 시스템 경로)** 를 필요로 하고, `public/`은 **URL 기반(static asset 위치)** 이기 때문에 서로 맞지 않아 오류가 나게 됨.
+- 따라서 **로컬 폰트는 `src/` 아래에** 있어야 함.
+
+```
+src/
+└── app/
+    ├── page.tsx
+    └── fonts/
+        └── foo.woff2
+```
+
+- 로컬 폰트는 Next.js에서 최적화를 해주지 않기 때문에 **직접 `woff2`로 변환해서 사용**해야 함.
+- 폰트를 `public`에 둬야 할 때는?
+  - 폰트를 **CSS에서 직접 `@font-face`로 불러올 때**
+  - **외부 리소스처럼 단순 제공만 할 때**
+- 지원하는 폰트의 포맷은 `.woff2` / `.woff` / `.ttf` / `.otf` 등으로 다양하지만, **`woff2`를 추천**함.
+  - 가장 가볍고, 압축 효율이 최고이고, 브라우저 지원율이 최고이며, Next.js도 자동 최적화 시 가장 잘 작동함.
+- 다른 포맷의 폰트는 변환하여 사용함. (https://cloudconvert.com/)
+
+##### 슬라이드 실습: 구글폰트 사용 (수업에서는 진행하지 않음)
+
+- `font.google.com`에 방문하여 원하는 글꼴을 선택함. 다른 폰트와 구분을 확실히 하기 위해 **펜 글꼴(Nanum Pen Script)** 을 사용함.
+- 여러 단어로 된 글꼴은 `snake_case`를 사용함.
+- 문서에서는 `RootLayout` 파일에 구현하였으나, 실습에서는 **`blog2` 페이지**를 만들고 다음 코드를 작성함.
+
+```tsx
+// src/app/blog2/page.tsx
+import { Nanum_Pen_Script } from 'next/font/google'
+
+const geist = Nanum_Pen_Script({
+  subsets: ['latin'],
+  weight: '400',
+})
+
+export default function Blog2Page() {
+  return (
+    <main className="p-8">
+      <h2 className="text-3xl font-semibold mb-4">Welcome to Blog2 Page</h2>
+      <p className={`p-4 text-4xl ${geist.className}`}>
+        한글 나눔 펜 스크립트 폰트가 적용된 블로그2 페이지입니다.
+      </p>
+    </main>
+  )
+}
+```
+
+- 폰트는 `<p>` 태그의 `className`에만 적용되었으므로, **`geist.className`을 넣은 요소에만 글꼴이 적용**됨. (`<h2>`는 기본 글꼴)
+
+---
+
+### 7. 10. Deploying (배포)
+
+- Next.js는 **Node.js 서버, Docker 컨테이너, 정적 내보내기** 형태로 배포하거나, 다양한 플랫폼에서 실행되도록 조정할 수 있음.
+
+| 배포 옵션 | 기능 지원 |
+|---|---|
+| Node.js 서버 | 모두 |
+| 도커 컨테이너 | 모두 |
+| 정적 내보내기 | 제한됨 |
+| 어댑터 | 플랫폼별 |
+
+#### 7-1. Node.js 서버
+
+- Next.js는 **Node.js를 지원하는 모든 공급 업체**에 배포할 수 있음.
+- `package.json` 파일에 `"build"` 및 `"start"` 스크립트가 포함되어 있는지 확인함.
+
+```json
+{
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  }
+}
+```
+
+- `pnpm build` 또는 `npm run build`를 실행하여 애플리케이션을 빌드하고, `pnpm start` 또는 `npm run start`를 실행하여 Node.js 서버를 시작함.
+- Node.js 서버는 **모든 Next.js 기능을 지원**하며, 필요한 경우 사용자 지정 서버로 eject 할 수도 있음.
+- 템플릿(Templates): Flightcontrol, Railway, Replit, Hostinger
+
+#### 7-2. Docker
+
+- Next.js는 **Docker 컨테이너를 지원하는 모든 제공업체**에 배포할 수 있음. Kubernetes와 같은 컨테이너 오케스트레이터나 Docker를 실행하는 클라우드 제공업체가 포함됨.
+- Docker 배포는 **모든 Next.js 기능을 지원**함.
+- **개발 참고사항**: Docker는 프로덕션 배포에 탁월하지만, Mac 및 Windows 환경에서 개발 시 성능 향상을 위해 Docker 대신 **로컬 개발(`npm run dev`)** 을 사용하는 것을 고려함.
+- 템플릿(Templates): DigitalOcean, Fly.io, Google Cloud Run, Render, SST (링크는 문서를 참고)
+
+#### 7-3. 정적 내보내기 (Static export)
+
+- Next.js는 **정적 사이트 또는 SPA(Single-Page Application)** 로 시작할 수 있으며, 이후 서버가 필요한 기능을 사용하기 위해 선택적으로 업그레이드할 수 있음.
+- 정적 내보내기를 지원하므로 HTML/CSS/JS 정적 자산을 제공할 수 있는 모든 웹 서버(AWS S3, Nginx 또는 Apache 등)에 배포 및 호스팅할 수 있음.
+- 단, 정적 내보내기로 실행하는 경우 **서버가 필요한 Next.js 기능은 지원되지 않음.**
+- 템플릿(Templates): GitHub Pages
+
+#### 7-4. Adapters (Next.js 기능을 지원하는 호스팅)
+
+- Next.js는 다양한 플랫폼에서 실행되도록 조정되어, **각 플랫폼의 인프라 기능을 지원**할 수 있음. 지원되는 Next.js 기능은 각 제공업체의 문서를 참조함.
+- 문서에 소개된 플랫폼: Vercel, Bun, Appwrite Sites, AWS Amplify Hosting, Cloudflare, Deno Deploy, Firebase App Hosting, Netlify
+- [참고] 모든 플랫폼에서 채택할 수 있는 **배포 어댑터 API**를 개발 중이며 Next.js에 포함될 예정임. 완료 후에는 자체 어댑터를 작성하는 방법에 대한 문서를 추가할 예정이라고 함.
+
+#### 7-5. Vercel의 Next.js (Vercel 배포)
+
+- Next.js는 **Vercel**에서 유지 관리하는 웹을 위한 풀스택 React 프레임워크임.
+- Next.js는 **셀프 호스팅** 방식으로 작동하지만, **Vercel에 배포할 경우 구성이 전혀 필요 없으며** 확장성, 가용성, 성능을 전반적으로 향상시킴.
+- **Getting started**
+  - Next.js 프로젝트가 이미 있다면 **Vercel CLI**를 설치하고, 프로젝트 루트 디렉토리에서 `vercel` 명령어를 실행함.
+  - 또는 문서의 "배포" 버튼을 사용하여 Next.js 예제 저장소 중 하나를 원하는 git 제공자로 복제한 후 Vercel에 배포할 수 있음.
+- 문서에는 **우리가 한 학기 동안 학습한 내용**이 간단히 정리되어 있음.
+  - 증분 정적 재생성(ISR), 서버 측 렌더링(SSR), 스트리밍(Streaming), 부분 사전 렌더링(Partial Prerendering), 이미지 최적화(Image Optimization), 글꼴 최적화(Font Optimization), 오픈 그래프 이미지(Open Graph Images)
+- 그 밖의 Vercel 서비스는 다음과 같음.
+
+| 서비스 | 설명 |
+|---|---|
+| 미들웨어(Middleware) | **요청이 처리되기 전에 실행**되는 코드. 캐시보다 먼저 실행되므로 정적으로 생성된 콘텐츠에 **개인화**를 제공하는 효과적인 방법 |
+| 초안 모드(Draft Mode) | 프로덕션에서 정적으로 페이지를 생성하는 동시에 Headless CMS에서 **초안 콘텐츠를 즉시** 볼 수 있음 |
+| 웹 분석(Web Analytics) | 시간 경과에 따른 애플리케이션 성능을 시각화하고 모니터링. 분석 탭에서 상위 페이지, 상위 참조자, 사용자 인구 통계 등의 지표 제공 |
+| 속도 통찰력(Speed Insights) | 프로젝트의 **Core Web Vitals** 성능 데이터를 확인. 로딩 속도, 반응성, 시각적 안정성을 추적하여 사용자 경험 개선 |
+| 서비스 통합(Service integrations) | MongoDB, Sanity 등 인기 서비스 제공업체와 파트너십을 맺고 Next.js와 쉽게 연동. 상거래, 데이터베이스, 로깅 등 다양한 분야에 걸쳐 제공 |
+
+---
+
 ## [2026-11-25] 13주차: Fetching Data (이어서)
 
 ### 0. 오늘 한 일
@@ -46,7 +952,7 @@
 ```tsx
 function getPosts() {
   return fetch('https://jsonplaceholder.typicode.com/posts').then((res) =>
-          res.json()
+    res.json()
   )
 }
 ```
@@ -145,7 +1051,7 @@ import { Suspense } from 'react';
 
 function getPosts() {
   return fetch('https://jsonplaceholder.typicode.com/posts').then((res) =>
-          res.json()
+    res.json()
   )
 }
 
@@ -155,9 +1061,9 @@ export default function Page() {
   const posts = getPosts()
 
   return (
-          <Suspense fallback={<div>Loading...</div>}>
-            <Posts posts={posts} />
-          </Suspense>
+    <Suspense fallback={<div>Loading...</div>}>
+      <Posts posts={posts} />
+    </Suspense>
   )
 }
 ```
@@ -243,9 +1149,9 @@ export default function Page() {
   const posts = getPosts('https://jsonplaceholder.typicode.com/posts');
 
   return (
-          <Suspense fallback={<div>Loading...</div>}>
-            <Posts posts={posts} />
-          </Suspense>
+    <Suspense fallback={<div>Loading...</div>}>
+      <Posts posts={posts} />
+    </Suspense>
   );
 }
 ```
@@ -355,19 +1261,19 @@ type Photo = {
 
 export default function Blog2Page() {
   const { data, error, isLoading } = useSWR<Photo[]>(
-          'https://jsonplaceholder.typicode.com/photos',
-          fetcher,
+    'https://jsonplaceholder.typicode.com/photos',
+    fetcher,
   );
 
   if (isLoading) return <div>Loading...</div>;
   if (error) return <div>Error: {error.message}</div>;
 
   return (
-          <ul>
-            {data?.map((post: { id: string; title: string }) => (
-                    <li key={post.id}>{post.title}</li>
-            ))}
-          </ul>
+    <ul>
+      {data?.map((post: { id: string; title: string }) => (
+        <li key={post.id}>{post.title}</li>
+      ))}
+    </ul>
   );
 }
 ```
@@ -583,11 +1489,11 @@ export default async function Page() {
   const data = await fetch('https://api.vercel.app/blog')
   const posts = await data.json()
   return (
-    <ul>
-      {posts.map((post) => (
-        <li key={post.id}>{post.title}</li>
-      ))}
-    </ul>
+          <ul>
+            {posts.map((post) => (
+                    <li key={post.id}>{post.title}</li>
+            ))}
+          </ul>
   )
 }
 ```
@@ -612,11 +1518,11 @@ import { db, posts } from '@/lib/db'
 export default async function Page() {
   const allPosts = await db.select().from(posts)
   return (
-    <ul>
-      {allPosts.map((post) => (
-        <li key={post.id}>{post.title}</li>
-      ))}
-    </ul>
+          <ul>
+            {allPosts.map((post) => (
+                    <li key={post.id}>{post.title}</li>
+            ))}
+          </ul>
   )
 }
 ```
@@ -670,9 +1576,9 @@ export default function Page() {
   const posts = getPosts('https://jsonplaceholder.typicode.com/posts');
 
   return (
-    <Suspense fallback={<div>Loading...</div>}>
-      <Posts posts={posts} />
-    </Suspense>
+          <Suspense fallback={<div>Loading...</div>}>
+            <Posts posts={posts} />
+          </Suspense>
   );
 }
 ```
@@ -693,11 +1599,11 @@ export default function Posts({ posts }: { posts: Promise<{ id: string; title: s
   const allPosts = use(posts);
 
   return (
-    <ul>
-      {allPosts.map((post) => (
-        <li key={post.id}>{post.title}</li>
-      ))}
-    </ul>
+          <ul>
+            {allPosts.map((post) => (
+                    <li key={post.id}>{post.title}</li>
+            ))}
+          </ul>
   );
 }
 ```
@@ -830,9 +1736,9 @@ html[data-theme='dark'] {
 ```tsx
 const toggleTheme = () => { setTheme((t) => (t === 'dark' ? 'light' : 'dark')) }
 return (
-  <ThemeContext.Provider value={{ theme, toggleTheme }}>
-    {children}
-  </ThemeContext.Provider>
+        <ThemeContext.Provider value={{ theme, toggleTheme }}>
+          {children}
+        </ThemeContext.Provider>
 )
 ```
 
@@ -854,7 +1760,7 @@ return (
 const { theme, toggleTheme } = useContext(ThemeContext)
 // ...
 <button onClick={toggleTheme} aria-label="toggle theme">
-  Theme: {theme === 'dark' ? '🌑 Dark' : '☀️ Light'}
+        Theme: {theme === 'dark' ? '🌑 Dark' : '☀️ Light'}
 </button>
 ```
 
@@ -977,11 +1883,11 @@ export default function Gallery() {
   const [isOpen, setIsOpen] = useState(false)
 
   return (
-    <div>
-      <button onClick={() => setIsOpen(true)}>View pictures</button>
-      {/* Works, since Carousel is used within a Client Component */}
-      {isOpen && <Carousel />}
-    </div>
+          <div>
+            <button onClick={() => setIsOpen(true)}>View pictures</button>
+            {/* Works, since Carousel is used within a Client Component */}
+            {isOpen && <Carousel />}
+          </div>
   )
 }
 ```
@@ -1007,11 +1913,11 @@ import Carousel from './carousel'
 
 export default function Page() {
   return (
-    <div>
-      <p>View pictures</p>
-      {/* Works, since Carousel is a Client Component */}
-      <Carousel />
-    </div>
+          <div>
+            <p>View pictures</p>
+            {/* Works, since Carousel is a Client Component */}
+            <Carousel />
+          </div>
   )
 }
 ```
@@ -1063,9 +1969,9 @@ export default function Gallery() {
   ]
 
   return (
-    <Carousel
-      items={items}
-    />
+          <Carousel
+                  items={items}
+          />
   )
 }
 ```
@@ -1172,9 +2078,9 @@ import Cart from './ui/cart'
 
 export default function Page() {
   return (
-    <Modal>
-      <Cart />
-    </Modal>
+          <Modal>
+            <Cart />
+          </Modal>
   )
 }
 ```
@@ -1203,12 +2109,12 @@ export default function Page() {
 
 export default function ClientLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="layout">
-      <h1>클라이언트 레이아웃</h1>
-      <div className="content">
-        {children} {/* <-- 이 부분이 "slot" */}
-      </div>
-    </div>
+          <div className="layout">
+            <h1>클라이언트 레이아웃</h1>
+            <div className="content">
+              {children} {/* <-- 이 부분이 "slot" */}
+            </div>
+          </div>
   );
 }
 ```
@@ -1239,9 +2145,9 @@ import ServerContent from '@/components/ServerContent';
 
 export default function Page() {
   return (
-    <ClientLayout>
-      <ServerContent />
-    </ClientLayout>
+          <ClientLayout>
+            <ServerContent />
+          </ClientLayout>
   );
 }
 ```
@@ -1293,9 +2199,9 @@ function MyComponent() {
 
 function App() {
   return (
-    <MyContext.Provider value="Hello from Context">
-      <MyComponent />
-    </MyContext.Provider>
+          <MyContext.Provider value="Hello from Context">
+            <MyComponent />
+          </MyContext.Provider>
   );
 }
 ```
@@ -1321,8 +2227,8 @@ import { createContext } from 'react'
 export const ThemeContext = createContext({})
 
 export default function ThemeProvider({
-  children,
-}: {
+                                        children,
+                                      }: {
   children: React.ReactNode
 }) {
   return <ThemeContext.Provider value="dark">{children}</ThemeContext.Provider>
@@ -1392,11 +2298,11 @@ import { ThemeContext } from './ThemeProvider';
 export default function ThemeStatus() {
   const { theme, toggleTheme } = useContext(ThemeContext);
   return (
-    <div style={{ display: 'inline-block', marginLeft: 12 }}>
-      <button onClick={toggleTheme} aria-label="toggle theme">
-        Theme: {theme === 'dark' ? '🌑 Dark' : '☀️ Light'}
-      </button>
-    </div>
+          <div style={{ display: 'inline-block', marginLeft: 12 }}>
+            <button onClick={toggleTheme} aria-label="toggle theme">
+              Theme: {theme === 'dark' ? '🌑 Dark' : '☀️ Light'}
+            </button>
+          </div>
   );
 }
 ```
@@ -1414,27 +2320,27 @@ import ThemeStatus from '@/components/ThemeStatus';
 import ThemeProvider from '@/components/ThemeProvider';
 
 export default function RootLayout({
-  children,
-}: Readonly<{
+                                     children,
+                                   }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko">
-      <body>
-        <ThemeProvider>
-          <header>
-            <p>=== Root Layout Header ===</p>
-            <nav>
-              <Link href="/">Home</Link> | <Link href="/counter">Counter</Link>
-              {/* ... Slug Page Menu 링크 ... */}
-            </nav>
-            <ThemeStatus />
-          </header>
-          <main>{children}</main>
-          <footer>=== Root Layout Footer ===</footer>
-        </ThemeProvider>
-      </body>
-    </html>
+          <html lang="ko">
+          <body>
+          <ThemeProvider>
+            <header>
+              <p>=== Root Layout Header ===</p>
+              <nav>
+                <Link href="/">Home</Link> | <Link href="/counter">Counter</Link>
+                {/* ... Slug Page Menu 링크 ... */}
+              </nav>
+              <ThemeStatus />
+            </header>
+            <main>{children}</main>
+            <footer>=== Root Layout Footer ===</footer>
+          </ThemeProvider>
+          </body>
+          </html>
   );
 }
 ```
@@ -1529,10 +2435,10 @@ export default function Counter() {
   const [count, setCount] = useState(0);
 
   return (
-    <div>
-      <p>{count} likes</p>
-      <button onClick={() => setCount(count + 1)}>Click me</button>
-    </div>
+          <div>
+            <p>{count} likes</p>
+            <button onClick={() => setCount(count + 1)}>Click me</button>
+          </div>
   );
 }
 ```
@@ -1548,10 +2454,10 @@ import Counter from '@/components/Counter';
 
 export default function CounterPage() {
   return (
-    <div>
-      <h1>Counter Page</h1>
-      <Counter />
-    </div>
+          <div>
+            <h1>Counter Page</h1>
+            <Counter />
+          </div>
   );
 }
 ```
@@ -1566,33 +2472,33 @@ export default function CounterPage() {
 import Link from 'next/link';
 
 export default function RootLayout({
-  children,
-}: Readonly<{
+                                     children,
+                                   }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko">
-      <body>
-        <header>
-          <p>=== Root Layout Header ===</p>
-          <nav>
-            <Link href="/">Home</Link> | <Link href="/counter">Counter</Link>
+          <html lang="ko">
+          <body>
+          <header>
+            <p>=== Root Layout Header ===</p>
+            <nav>
+              <Link href="/">Home</Link> | <Link href="/counter">Counter</Link>
+              <br />
+              <br />
+              Slug Page Menu :&nbsp;
+              <Link href="/nextjs">nextjs</Link>&nbsp;|&nbsp;
+              <Link href="/routing">routing</Link>&nbsp;|&nbsp;
+              <Link href="/ssr-ssg">ssr-ssg</Link>&nbsp;|&nbsp;
+              <Link href="/dynamic-routes">dynamic-routes</Link>
+              <br />
+            </nav>
             <br />
             <br />
-            Slug Page Menu :&nbsp;
-            <Link href="/nextjs">nextjs</Link>&nbsp;|&nbsp;
-            <Link href="/routing">routing</Link>&nbsp;|&nbsp;
-            <Link href="/ssr-ssg">ssr-ssg</Link>&nbsp;|&nbsp;
-            <Link href="/dynamic-routes">dynamic-routes</Link>
-            <br />
-          </nav>
-          <br />
-          <br />
-        </header>
-        <main>{children}</main>
-        <footer>=== Root Layout Footer ===</footer>
-      </body>
-    </html>
+          </header>
+          <main>{children}</main>
+          <footer>=== Root Layout Footer ===</footer>
+          </body>
+          </html>
   );
 }
 ```
@@ -1618,13 +2524,13 @@ import Logo from './logo'; // Server Component
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <>
-      <nav>
-        <Logo />
-        <Search />
-      </nav>
-      <main>{children}</main>
-    </>
+          <>
+            <nav>
+              <Logo />
+              <Search />
+            </nav>
+            <main>{children}</main>
+          </>
   );
 }
 ```
@@ -1661,13 +2567,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   }
 
   return (
-    <div>
-      <main>
-        <h1>{post.title}</h1>
-        {/* ... */}
-        <LikeButton likes={post.likes} />
-      </main>
-    </div>
+          <div>
+            <main>
+              <h1>{post.title}</h1>
+              {/* ... */}
+              <LikeButton likes={post.likes} />
+            </main>
+          </div>
   );
 }
 ```
@@ -1692,9 +2598,9 @@ export default function LikeButton({ likes }: { likes: number }) {
   };
 
   return (
-    <button onClick={handleLike} disabled={isLiking} aria-pressed={false}>
-      따봉 {count}
-    </button>
+          <button onClick={handleLike} disabled={isLiking} aria-pressed={false}>
+            따봉 {count}
+          </button>
   );
 }
 ```
@@ -1756,8 +2662,8 @@ import { posts } from '@/lib/data'
 import { notFound } from 'next/navigation'
 
 export default async function PostPage({
-  params
-}: {
+                                         params
+                                       }: {
   params: Promise<{ id: string }>
 }) {
   const { id } = await params;
@@ -1768,13 +2674,13 @@ export default async function PostPage({
   }
 
   return (
-    <div>
-      <main>
-        <h1>{post.title}</h1>
-        {/* ... */}
-        <LikeButton likes={post.likes} />
-      </main>
-    </div>
+          <div>
+            <main>
+              <h1>{post.title}</h1>
+              {/* ... */}
+              <LikeButton likes={post.likes} />
+            </main>
+          </div>
   )
 }
 ```
@@ -1804,9 +2710,9 @@ export default function LikeButton({ likes }: { likes: number }) {
   }
 
   return (
-    <button onClick={handleClick} disabled={isLiking} aria-pressed={false}>
-      👍 {count}
-    </button>
+          <button onClick={handleClick} disabled={isLiking} aria-pressed={false}>
+            👍 {count}
+          </button>
   )
 }
 ```
